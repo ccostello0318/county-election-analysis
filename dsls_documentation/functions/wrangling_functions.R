@@ -22,10 +22,44 @@ setUpDatabase <- function() {
 }
 
 
-getStateInfo <- function(state_abb = "NY", db = con) {
-  if (!(state_abb %in% state.abb)) {warning("Warning! Not a state!")}
-  state_name <- state.name[which(state.abb == state_abb)]
+getStateInfo <- function(state_abb = "ALL", db = con, year = 2020) {
   
+  
+  
+  # --- for just a particular state 
+  
+  if (!(state_abb %in% c("ALL", state.abb))) {warning("Warning! Not a state!")}
+  if (state_abb %in% c("HI", "AK", "CT")) {warning("Warning! Unsupported state!")}
+  # HI: missing a lot of data and culturally different from rest of the counties
+  # AK: missing a lot of data and culturally different from rest of the counties
+  # CT: got rid of their counties in 2022-2023. not enough data
+  
+  state_abbs <- state.abb[!state.abb %in% c("AK", "HI", "CT")]
+  state_names <- state.name[!state.abb %in% c("AK", "HI", "CT")]
+  
+  
+  # State name
+  if (state_abb == "ALL") {
+    state_name <- NULL
+  } else {
+    state_name <- state.name[match(state_abb, state.abb)]
+  }
+  
+  
+  # --------------------------------------------------
+  # Demographic data
+  # --------------------------------------------------
+  
+  state_filter <- if (state_abb == "ALL") {
+    paste0(
+      " AND d.STNAME IN ('",
+      paste(state_names, collapse = "', '"),
+      "')"
+    )
+  } else {
+    paste0(" AND d.STNAME = '", state_name, "'")
+  }
+
   data <- dbGetQuery(db,paste0("
             SELECT
               d.STNAME,
@@ -34,24 +68,26 @@ getStateInfo <- function(state_abb = "NY", db = con) {
               d.COUNTY,
               printf('%02d%03d', d.STATE, d.COUNTY) AS FIPS,
               d.AGE,
+              d.ORIGIN,
               k.RACE,
               SUM(d.RESPOP) AS COUNT
             FROM `2020_demographics` AS d
             JOIN imprace_key AS k
               ON k.IMPRACE = d.IMPRACE
-            WHERE COUNTY != 0 
-              AND d.STNAME == '",state_name,
-            "'
+            WHERE COUNTY != 0",
+            state_filter,
+            "
             GROUP BY
               d.STNAME,
               d.CTYNAME,
               d.STATE,
               d.COUNTY,
               d.AGE,
+              d.ORIGIN,
               k.RACE
             "))
   age_data <- data |>
-    group_by(FIPS, AGE) |>
+    group_by(STNAME, CTYNAME, FIPS, AGE) |>
     summarise(
       COUNT = sum(COUNT),
       .groups = "drop"
@@ -61,7 +97,7 @@ getStateInfo <- function(state_abb = "NY", db = con) {
       PROPORTION = COUNT / sum(COUNT)
     ) |>
     ungroup() |>
-    select(FIPS, AGE, PROPORTION) |>
+    select(STNAME, CTYNAME, FIPS, AGE, PROPORTION) |>
     mutate(
       AGE = paste0("Age_", AGE)
     ) |>
@@ -71,6 +107,9 @@ getStateInfo <- function(state_abb = "NY", db = con) {
       values_fill = 0
     )
   race_data <- data |>
+    mutate(
+      RACE = if_else(ORIGIN == 2, "Hispanic", RACE)
+    ) |>
     group_by(FIPS, RACE) |>
     summarise(
       COUNT = sum(COUNT),
@@ -94,6 +133,19 @@ getStateInfo <- function(state_abb = "NY", db = con) {
   county_data <- age_data |>
     left_join(race_data, by = "FIPS")
   
+  # -------------------------------------
+  #   EDUCATION
+  # -------------------------------------
+  
+  education_filter <- if (state_abb == "ALL") {
+    paste0(
+      " WHERE State IN ('",
+      paste(state_abbs, collapse = "', '"),
+      "')"
+    )
+  } else {
+    paste0(" WHERE State = '", state_abb, "'")
+  }
   
   education_data <- dbGetQuery(con, paste0("
     SELECT
@@ -123,12 +175,25 @@ getStateInfo <- function(state_abb = "NY", db = con) {
         THEN Value
       END) / 100.0 AS Education_Bachelors
   
-    FROM `2023_education`
-  
-    WHERE State = '", state_abb, "'
+    FROM `2023_education`",
+    education_filter, "
   
     GROUP BY `FIPS.Code`
   "))
+  
+  # -------------------------------------
+  #   EMPLOYMENT
+  # -------------------------------------  
+  
+  employment_filter <- if (state_abb == "ALL") {
+    paste0(
+      " WHERE State IN ('",
+      paste(state_abbs, collapse = "', '"),
+      "')"
+    )
+  } else {
+    paste0(" WHERE State = '", state_abb, "'")
+  }
   
   employment_data <- dbGetQuery(con, paste0("
     SELECT
@@ -144,40 +209,116 @@ getStateInfo <- function(state_abb = "NY", db = con) {
         THEN Value
       END) / 100.0 AS Unemployment_Rate
   
-    FROM `2023_employment`
-  
-    WHERE State = '", state_abb, "'
+    FROM `2023_employment`",
+    employment_filter, "
   
     GROUP BY `FIPS_Code`
   "))
 
-  county_election_data_2020 <- dbGetQuery(con, paste0("
-  SELECT
-    printf('%05d', `county_fips`) AS FIPS,
-    total_votes,
-    diff,
-    `per_point_diff`
-    FROM `2020_presidential_results`
-    WHERE state_name = '", state_name, "'
+  # ------------------
+  # 2020 Election Data
+  # ------------------
+  
+  election_filter <- if (state_abb == "ALL") {
+    paste0(
+      " WHERE state_name IN ('",
+      paste(state_names, collapse = "', '"),
+      "')"
+    )
+  } else {
+    paste0(" WHERE state_name = '", state_name, "'")
+  }
+  
+  if (year == 2020) {
+    county_election_data_2020 <- dbGetQuery(con, paste0("
+    SELECT
+      printf('%05d', `county_fips`) AS FIPS,
+      total_votes,
+      diff,
+      `per_point_diff`
+      FROM `2020_presidential_results`",
+      election_filter, "
+      
+      GROUP BY `county_fips`
+    "))
+    education_data <- education_data |>
+      mutate(FIPS = as.character(FIPS))
     
-    GROUP BY `county_fips`
-  "))
+    employment_data <- employment_data |>
+      mutate(FIPS = as.character(FIPS))
+    
+    county_data <- county_data |>
+      left_join(education_data, by = "FIPS") |>
+      left_join(employment_data, by = "FIPS") |>
+      left_join(county_election_data_2020, by = "FIPS")
+    
+    county_data <- county_data |>
+      group_by(STNAME) |>
+      mutate(
+        state_margin = sum(diff, na.rm = TRUE) / sum(total_votes, na.rm = TRUE),
+        relative_margin = per_point_diff - state_margin
+      ) |>
+      ungroup()
+  }
+  if (year == 2024) {
+    county_election_data_2024 <- dbGetQuery(con, paste0("
+    SELECT
+      printf('%05d', `county_fips`) AS FIPS,
+      total_votes,
+      diff,
+      `per_point_diff`
+      FROM `2024_presidential_results`",
+                                                        election_filter, "
+      
+      GROUP BY `county_fips`
+    "))
+    
+    education_data <- education_data |>
+      mutate(FIPS = as.character(FIPS))
+    
+    employment_data <- employment_data |>
+      mutate(FIPS = as.character(FIPS))
+    
+    county_data <- county_data |>
+      left_join(education_data, by = "FIPS") |>
+      left_join(employment_data, by = "FIPS") |>
+      left_join(county_election_data_2024, by = "FIPS")
+    
+    county_data <- county_data |>
+      group_by(STNAME) |>
+      mutate(
+        state_margin = sum(diff, na.rm = TRUE) / sum(total_votes, na.rm = TRUE),
+        relative_margin = per_point_diff - state_margin
+      ) |>
+      ungroup()
+  }
+  
+  
 
   
-  education_data <- education_data |>
-    mutate(FIPS = as.character(FIPS))
-  
-  employment_data <- employment_data |>
-    mutate(FIPS = as.character(FIPS))
-  
   county_data <- county_data |>
-    left_join(education_data, by = "FIPS") |>
-    left_join(employment_data, by = "FIPS") |>
-    left_join(county_election_data_2020, by = "FIPS")
+    mutate(
+      Median_Income = percent_rank(Median_Income)
+    )
   
-  state_margin <- sum(res$diff) / sum(res$total_votes)
-  
-  county_data <- county_data |>
-    mutate(relative_margin = per_point_diff - state_margin)
   return(county_data)
+}
+
+group_ages <- function(data) {
+  res <- data |>
+    mutate(
+      Age_0_17 = rowSums(across(paste0("Age_", 0:17)), na.rm = TRUE),
+      Age_18_29 = rowSums(across(paste0("Age_", 18:29)), na.rm = TRUE),
+      Age_30_64 = rowSums(across(paste0("Age_", 30:64)), na.rm = TRUE),
+      Age_65_PLUS = rowSums(across(paste0("Age_", 65:100)), na.rm = TRUE)
+    ) |>
+    select(-all_of(paste0("Age_", 0:100))) |>
+    relocate(
+      Age_0_17,
+      Age_18_29,
+      Age_30_64,
+      Age_65_PLUS,
+      .after = FIPS
+    )
+  return(res)
 }

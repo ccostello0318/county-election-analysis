@@ -116,7 +116,7 @@ results |> ggplot(aes(x = reorder(RACE, PROPORTION), y = PROPORTION)) +
 
 require(stats)
 
-ny_data_scaled <- scale(pa_data[, -1])
+ny_data_scaled <- scale(data[, c(-1, -2, -3, -21, -21, -22, -23)])
 clusters <- kmeans(ny_data_scaled[,], centers = 3)
 
 df <- data.frame(
@@ -125,48 +125,50 @@ df <- data.frame(
   c2 = clusters$centers[2, ],
   c3 = clusters$centers[3, ]
 )
-df[1:101, ] |> ggplot(aes(x = x)) +
+df[1:4, ] |> ggplot(aes(x = x)) +
   geom_line(aes(y = c1), color = "blue") +
   geom_line(aes(y = c2), color = "red") +
   geom_line(aes(y = c3), color = "green")
 
-df[102:107, ] |> ggplot(aes(x = x)) +
+df[5:10, ] |> ggplot(aes(x = x)) +
   geom_line(aes(y = c1), color = "blue") +
   geom_line(aes(y = c2), color = "red") +
   geom_line(aes(y = c3), color = "green")
 
-df[108:111, ] |> ggplot(aes(x = x)) +
+df[11:15, ] |> ggplot(aes(x = x)) +
   geom_line(aes(y = c1), color = "blue") +
   geom_line(aes(y = c2), color = "red") +
   geom_line(aes(y = c3), color = "green")
-df[112, ]
-df[113, ]
+df[16, ]
+df[17, ]
 
 cluster_map <- data.frame(
-  FIPS = pa_data[, 1],
+  FIPS = res[, 3],
   cluster = factor(clusters$cluster)
 )
 library(tigris)
 library(sf)
 
+states <- res$STNAME |> unique()
 
-ny_counties <- counties(
-  state = "PA",
-  cb = TRUE,
-  year = 2024
+county_borders <- do.call(
+  rbind,
+  lapply(states, function(x) {
+    counties(state = x, cb = TRUE, class = "sf")
+  })
 )
 
 cluster_map <- data.frame(
-  GEOID = as.character(pa_data[[1]]),
+  GEOID = as.character(res[[3]]),
   cluster = factor(clusters$cluster)
 )
 
 cluster_map$FIPS <- sprintf("%05d", as.integer(cluster_map$GEOID))
 
-ny_counties <- ny_counties |>
+county_borders <- county_borders |>
   left_join(cluster_map, by = "GEOID")
 
-ggplot(ny_counties) +
+ggplot(county_borders) +
   geom_sf(aes(fill = cluster), color = "white", linewidth = 0.2) +
   scale_fill_discrete(name = "Cluster") +
   theme_void()
@@ -177,24 +179,227 @@ cluster_profiles$cluster <- 1:nrow(cluster_profiles)
 
 cluster_profiles
 
-createMap <- function(data, state_abb) {
-  counties <- counties(
-    state = state_abb,
-    cb = TRUE,
-    year = 2024
+createMap <- function(data) {
+  states <- data$STNAME |> unique()
+  county_borders <- do.call(
+    rbind,
+    lapply(states, function(x) {
+      counties(state = x, cb = TRUE, class = "sf")
+    })
   )
   cluster_map <- data.frame(
     GEOID = data$FIPS,
-    Age_100 = data$Age_100
+    `relative_margin` = data$`relative_margin`
   )
   
   cluster_map$GEOID <- sprintf("%05d", as.integer(cluster_map$GEOID))
   
-  counties <- counties |>
+  county_borders <- county_borders |>
     left_join(cluster_map, by = "GEOID")
   
-  counties |> ggplot(aes(fill = Age_100)) +
+  county_borders |> ggplot(aes(fill = `relative_margin`)) +
     geom_sf(linewidth = 0.2) +
     scale_fill_gradient2(low = "blue", high = "red") +
     theme_void()
 }
+
+res <- res |>
+  left_join(cluster_map, by = "FIPS") |>
+  select(FIPS, cluster, state_margin, relative_margin)
+
+res |> ggplot(aes(x = state_margin, y = relative_margin)) +
+  geom_point() +
+  facet_grid (.~ cluster) +
+  geom_smooth()
+
+lmodel <- lm(relative_margin ~ state_margin + cluster, data = res)
+
+lmodel <- lm(I(relative_margin + state_margin) ~. - Race_Mixed - Age_0_17 - Education_Less_HS, data = data[, -c(1,2,3,21:23)])
+
+library(mgcv)
+
+fit1 <- lm(
+  relative_margin ~
+    state_margin +
+    Age_18_29 +
+    Age_30_64 +
+    Race_Black +
+    Race_Hispanic +
+    Education_HS +
+    Education_Some_College +
+    Median_Income +
+    Unemployment_Rate,
+  data = data
+)
+
+fit2 <- lm(
+  relative_margin ~
+    state_margin *
+    (
+      Age_18_29 +
+        Age_30_64 +
+        Race_Black +
+        Race_Hispanic +
+        Education_HS +
+        Education_Some_College +
+        Median_Income +
+        Unemployment_Rate
+    ),
+  data = data
+)
+
+anova(fit1, fit2)
+
+
+model_string <- "
+model {
+
+  # Likelihood
+  for (i in 1:N) {
+
+    R[i] ~ dnorm(mu[i], tau)
+
+    mu[i] <- alpha +
+             inprod(X[i,], beta[]) +
+             gamma * S[i] +
+             inprod(X[i,], delta[]) * S[i]
+  }
+
+  # Priors
+  alpha ~ dnorm(0, 1)
+  gamma ~ dnorm(0, 1)
+
+  for (j in 1:P) {
+    beta[j] ~ dnorm(0, 1)
+    delta[j] ~ dnorm(0, 1)
+  }
+
+  sigma ~ dunif(0, 1)
+  tau <- pow(sigma, -2)
+}
+"
+
+demographics <- c(
+  "Age_18_29",
+  "Age_30_64",
+  "Race_Black",
+  "Race_Hispanic",
+  "Education_HS",
+  "Education_Some_College",
+  "Median_Income",
+  "Unemployment_Rate"
+)
+
+X <- as.matrix(data[, demographics, drop = FALSE])
+
+X_new <- as.matrix(data_2024[, demographics, drop = FALSE])
+S_new <- data_2024$state_margin
+
+jags_data <- list(
+  N = nrow(data),
+  P = ncol(X),
+  R = data$relative_margin,
+  S = data$state_margin,
+  X = X,
+)
+
+library(runjags)
+
+fit <- run.jags(
+  model = model_string,
+  data = jags_data,
+  n.chains = 2,
+  adapt = 1000,
+  burnin = 5000,
+  sample = 1000,
+  thin = 100,
+  monitor = c(
+    "alpha",
+    "gamma",
+    "beta",
+    "delta",
+    "sigma"
+  )
+)
+
+summary(fit)
+
+samples <- as.mcmc(fit)
+samples_matrix <- as.matrix(samples)
+
+n_samples <- nrow(samples_matrix)
+n_new <- nrow(data_2024)
+
+mu_new <- matrix(
+  NA,
+  nrow = n_samples,
+  ncol = n_new
+)
+
+for (s in 1:n_samples) {
+  
+  beta_s <- samples_matrix[s, paste0("beta[", 1:ncol(X_new), "]")]
+  delta_s <- samples_matrix[s, paste0("delta[", 1:ncol(X_new), "]")]
+  alpha_s <- samples_matrix[s, "alpha"]
+  gamma_s <- samples_matrix[s, "gamma"]
+  
+  mu_new[s, ] <-
+    alpha_s +
+    X_new %*% beta_s +
+    gamma_s * S_new +
+    (X_new %*% delta_s) * S_new
+}
+
+sigma <- samples_matrix[, "sigma"]
+
+R_new <- matrix(
+  rnorm(
+    n_samples * n_new,
+    mean = as.vector(mu_new),
+    sd = rep(sigma, n_new)
+  ),
+  nrow = n_samples,
+  ncol = n_new
+)
+
+county_margin_new <- R_new +
+  matrix(
+    rep(S_new, each = n_samples),
+    nrow = n_samples
+  )
+
+predictions <- data_2024 |>
+  select(FIPS, CTYNAME) |>
+  mutate(
+    predicted_margin = apply(
+      county_margin_new,
+      2,
+      median
+    ),
+    lower_95 = apply(
+      county_margin_new,
+      2,
+      quantile,
+      probs = 0.025
+    ),
+    upper_95 = apply(
+      county_margin_new,
+      2,
+      quantile,
+      probs = 0.975
+    ) 
+  ) |>
+  left_join(select(data_2024, FIPS, per_point_diff), by = "FIPS")
+
+sum((predictions$per_point_diff < predictions$upper_95) & (predictions$per_point_diff > predictions$lower_95)) / n_new
+
+predictions[which(predictions$per_point_diff > predictions$upper_95), 1]
+
+df <- data.frame(
+  x = county_margin_new[164, ],
+  true_x = data_2024$per_point_diff[164]
+)
+
+df |> ggplot(aes(x = x)) +
+  geom_histogram() +
+  geom_vline(aes(xintercept = true_x), color = "red")

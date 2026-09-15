@@ -41,5 +41,5 @@ con <- setUpDatabase()
 ```
 
 ```{r table data}
-ny_data <- getStateInfo(state_abb = "NY", db = con)
+ny_data <- getStateInfo(state_abb = "MS", db = con) |> group_ages()
 ```
