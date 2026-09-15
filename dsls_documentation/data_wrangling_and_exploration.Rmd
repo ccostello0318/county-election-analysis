@@ -1,0 +1,45 @@
+---
+title: "data_wrangling_and_exploration"
+author: "Christopher Costello"
+date: "2026-09-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
+```
+
+## General Ideas
+
+The scope of this project is to create an application which is able to predict what the result of an election would look like in a particular county given some statewide result. Ideally, this would come in the from of some type of posterior density of possible county results given its demographics, median income, education level, and previous electoral history.
+
+
+
+## Applications of this Project
+
+### 1. Identifying "Elastic" Counties
+It is sometimes assumed that, given some national environment, election districts will uniformly swing in that direction. This is a false assumption. There are many cases where overall partisan swings do not correspond to an overall partisan swing at a local level. Therefore, it may be useful for politicians to focus their efforts in areas which are most likely to shift.
+
+### 2. Predicting Outcome on Election Night
+This model may be useful for "nowcasting" the potential final outcome of an election based on the results from some counties.
+
+
+## Data Collection
+
+Data has been collected from the following sources:
+
+U.S. Presidential Election Results by County: https://github.com/tonmcg/US_County_Level_Election_Results_08-24
+
+U.S. Census Data 2020: https://www2.census.gov/programs-surveys/popest/datasets/2020/modified-race-data/
+
+U.S. Education and Income Data (2023): https://www.ers.usda.gov/data-products/county-level-data-sets/county-level-data-sets-download-data
+
+```{r data collection}
+source("dsls_documentation/functions/wrangling_functions.R")
+con <- setUpDatabase()
+```
+
+```{r table data}
+ny_data <- getStateInfo(state_abb = "NY", db = con)
+```
