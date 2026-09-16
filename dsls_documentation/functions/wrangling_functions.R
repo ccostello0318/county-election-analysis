@@ -288,9 +288,15 @@ getStateInfo <- function(state_abb = "ALL", db = con, year = 2020) {
       group_by(STNAME) |>
       mutate(
         state_margin = sum(diff, na.rm = TRUE) / sum(total_votes, na.rm = TRUE),
-        relative_margin = per_point_diff - state_margin
+        relative_state_margin = per_point_diff - state_margin
       ) |>
       ungroup()
+    
+    county_data <- country_data |>
+      mutate(
+        national_margin = sum(diff, na.rm = TRUE) / sum(total_votes, na.rm = TRUE),
+        relative_national_margin = per_point_diff - national_margin
+      )
   }
   
   
