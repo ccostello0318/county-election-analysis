@@ -37,7 +37,10 @@ U.S. Education and Income Data (2023): https://www.ers.usda.gov/data-products/co
 
 ```{r data collection}
 source("dsls_documentation/functions/wrangling_functions.R")
-con <- setUpDatabase()
+con <- dbConnect(RSQLite::SQLite(), dbname = "us_county_information.db")
+dbWriteTable(con, "2020_demographics", read.csv("data/MARC2020-County-US.csv"), overwrite = TRUE)
+
+setup_data(con)
 ```
 
 ```{r table data}
