@@ -4,21 +4,229 @@ library(mdsr)
 library(DBI)
 library(RSQLite)
 
-setUpDatabase <- function() {
+setup_data <- function(con) {
   
+  # race key
   imprace_key <- data.frame(
     IMPRACE = seq(1, 31),
-    RACE = c("White", "Black", "American Indian/Alaskan Native", "Asian", "Pacific Islander", rep("Mixed", 26))
+    NAME = c("White", "Black", "American Indian/Alaskan Native", "Asian", "Pacific Islander", rep("Mixed", 26))
+  )
+  origin_key <- data.frame(
+    ORIGIN = c(1, 2),
+    NAME = c("Non-Hispanic", "Hispanic")
+  )
+  sex_key <- data.frame(
+    SEX = c(1, 2),
+    NAME = c("Male", "Female")
+  )
+  dbWriteTable(con, "imprace_key", imprace_key, overwrite = TRUE)
+  dbWriteTable(con, "origin_key", origin_key, overwrite = TRUE)
+  dbWriteTable(con, "sex_key", sex_key, overwrite = TRUE)
+  
+  demographic_data <- dbGetQuery(con,
+             "
+            SELECT
+                d.STNAME,
+                d.CTYNAME,
+                
+                -- get the FIPS code, must be five digits long
+                printf('%02d%03d', d.STATE, d.COUNTY) AS FIPS,
+                
+                -- group the ages together
+                CASE
+                    WHEN d.AGE BETWEEN 0 AND 17 THEN 'Age_0_17'
+                    WHEN d.AGE BETWEEN 18 AND 29 THEN 'Age_18_29'
+                    WHEN d.AGE BETWEEN 30 AND 64 THEN 'Age_30_64'
+                    WHEN d.AGE >= 65 THEN 'Age_65_PLUS'
+                END AS AGE_GROUP,
+                
+                -- if origin is Hispanic, use that as the race
+                CASE
+                    WHEN d.ORIGIN = 1 THEN r.NAME
+                    WHEN d.ORIGIN = 2 THEN o.NAME
+                END AS RACE,
+                
+                s.NAME AS SEX,
+                SUM(d.RESPOP) AS COUNT
+                
+            FROM `2020_demographics` AS d
+            
+            -- Add names to RACE, ORIGIN, and SEX
+            JOIN `imprace_key` AS r
+                ON r.IMPRACE = d.IMPRACE
+            JOIN `origin_key` AS o
+                ON o.ORIGIN = d.ORIGIN
+            JOIN `sex_key` AS s
+                ON s.SEX = d.SEX
+            WHERE COUNTY != 0
+            
+            GROUP BY
+                d.STNAME,
+                d.CTYNAME,
+                FIPS,
+                AGE_GROUP,
+                RACE,
+                s.NAME
+           ")
+  
+  # Get the proportion of each age group
+  age_data <- demographic_data |>
+    group_by(STNAME, CTYNAME, FIPS, AGE_GROUP) |>
+    summarise(
+      COUNT = sum(COUNT),
+      .groups = "drop"
+    ) |>
+    group_by(FIPS) |>
+    mutate(
+      PROPORTION = COUNT / sum(COUNT)
+    ) |>
+    ungroup() |>
+    select(STNAME, CTYNAME, FIPS, AGE_GROUP, PROPORTION) |>
+    pivot_wider(
+      names_from = AGE_GROUP,
+      values_from = PROPORTION,
+      values_fill = NA
+    ) |>
+    
+  # Reorder the columns
+    relocate(
+      FIPS,
+      STNAME,
+      CTYNAME,
+      Age_0_17,
+      Age_18_29,
+      Age_30_64,
+      Age_65_PLUS
+    ) |>
+    
+  # Order by FIPS
+    arrange(FIPS)
+  
+  # Get the proportion of each race group
+  race_data <- demographic_data |>
+    group_by(STNAME, CTYNAME, FIPS, RACE) |>
+    summarise(
+      COUNT = sum(COUNT),
+      .groups = "drop"
+    ) |>
+    group_by(FIPS) |>
+    mutate(
+      PROPORTION = COUNT / sum(COUNT)
+    ) |>
+    ungroup() |>
+    select(STNAME, CTYNAME, FIPS, RACE, PROPORTION) |>
+    pivot_wider(
+      names_from = RACE,
+      values_from = PROPORTION,
+      values_fill = NA
+    ) |>
+    
+  # Reorder the columns
+    relocate(
+      FIPS,
+      STNAME,
+      CTYNAME,
+      White,
+      Black,
+      Hispanic,
+      Asian,
+      `American Indian/Alaskan Native`,
+      `Pacific Islander`,
+      Mixed
+    ) |>
+    
+  # Order by FIPS
+    arrange(FIPS)
+  
+  # ------------------------------
+  #        EDUCATION DATA
+  # ------------------------------
+  
+  education_data <- read.csv("data/Education2023.csv")
+  
+  education_data <- education_data |> 
+    
+    # select appropriate education attributes
+    filter(
+      Attribute %in% c("Percent of adults who are not high school graduates, 2019-23",
+                       "Percent of adults who are high school graduates (or equivalent), 2019-23",
+                       "Percent of adults completing some college or associate degree, 2019-23",
+                       "Percent of adults with a bachelor's degree or higher, 2019-23"
+      )
+    ) |>
+    
+    # fix the FIPS code to be 5 digits long
+    mutate(`FIPS.Code` = sprintf("%05d", as.numeric(`FIPS.Code`))) |>
+    
+    # remove statewide/countrywide data
+    filter(!(Area.name %in% c("United States", state.name))) |>
+    
+    # remove DC and Puerto Rico
+    filter(!(State %in% c("DC", "PR"))) |>
+  
+    # rename some columns for consistency
+    rename(
+      FIPS = `FIPS.Code`,
+      STNAME = State,
+      CTYNAME = Area.name,
+      EDUCATION = Attribute
+      ) |>
+    group_by(STNAME, CTYNAME, FIPS, EDUCATION) |>
+    
+    # change values from 0-100 to 0-1
+    summarise(
+      COUNT = sum(Value) / 100,
+      .groups = "drop"
+      ) |> 
+    pivot_wider(
+      names_from = EDUCATION,
+      values_from = COUNT,
+      values_fill = NA
+    ) |>
+    
+    # rename education level columns
+    rename(
+      less_than_hs = "Percent of adults who are not high school graduates, 2019-23",
+      high_school = "Percent of adults who are high school graduates (or equivalent), 2019-23",
+      some_college = "Percent of adults completing some college or associate degree, 2019-23",
+      bachelors_plus = "Percent of adults with a bachelor's degree or higher, 2019-23"
+    ) |>
+    
+    # reorder the columns
+    relocate(
+      FIPS,
+      STNAME,
+      CTYNAME,
+      less_than_hs,
+      high_school,
+      some_college,
+      bachelors_plus
+    ) |>
+    
+  # Order by FIPS
+    arrange(FIPS)
+
+    # ------------------------------
+    #       EMPLOYMENT DATA
+    # ------------------------------
+      
+  employment_data <- read.csv("data/Unemployment2023.csv")
+    
+    
+    
+    
+  election_pres_2020 <- read.csv("data/2020_US_County_Level_Presidential_Results.csv")
+  election_pres_2024 <- read.csv("data/2024_US_County_Level_Presidential_Results.csv")
+  
+  result <- list(
+    age_data = age_data,
+    race_data = race_data,
+    education_data = education_data,
+    employment_data = employment_data
   )
   
-  con <- dbConnect(RSQLite::SQLite(), dbname = "us_county_information.db")
-  dbWriteTable(con, "2020_demographics", read.csv("data/MARC2020-County-US.csv"), overwrite = TRUE)
-  dbWriteTable(con, "imprace_key", imprace_key, overwrite = TRUE)
-  dbWriteTable(con, "2023_education", read.csv("data/Education2023.csv"), overwrite = TRUE)
-  dbWriteTable(con, "2023_employment", read.csv("data/Unemployment2023.csv"), overwrite = TRUE)
-  dbWriteTable(con, "2020_presidential_results", read.csv("data/2020_US_County_Level_Presidential_Results.csv"), overwrite = TRUE)
-  dbWriteTable(con, "2024_presidential_results", read.csv("data/2024_US_County_Level_Presidential_Results.csv"), overwrite = TRUE)
-  return(con)
+  
+  return(result)
 }
 
 
