@@ -311,8 +311,8 @@ setup_data <- function(con) {
     race_data = race_data,
     education_data = education_data,
     employment_data = employment_data,
-    election_2020 = elect1,
-    election_2024 = elect2
+    sex_data = sex_data,
+    election_data = list(pres_2020 = elect1, pres_2024 = elect2)
   )
   
   
@@ -351,4 +351,19 @@ format_election_results <- function(df) {
     mutate(relative_state_margin = margin - state_margin)
   
   return(df)
+}
+
+
+relative_percentile_by_state <- function(df) {
+  cols <- names(df)[4:ncol(df)]
+    
+  df |>
+    group_by(STNAME) |>
+    mutate(
+      across(
+        cols,
+        percent_rank
+      )
+    ) |>
+    ungroup()
 }
