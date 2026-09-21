@@ -353,14 +353,13 @@ format_election_results <- function(df) {
   return(df)
 }
 
-
 relative_percentile_by_state <- function(df) {
   # Find columns to be transformed
   cols <- names(df)[4:ncol(df)]
   
   # Percentile, but subtract 0.5 so that 0 corresponds to median
   # and + corresponds to larger than median and vice versa
-  df |>
+  result <- df |>
     group_by(STNAME) |>
     mutate(
       across(
@@ -369,15 +368,40 @@ relative_percentile_by_state <- function(df) {
       )
     ) |>
     ungroup()
+  
+  return(result)
 }
 
+relative_z_score_by_state <- function(df) {
+  # Find columns to be transformed
+  cols <- names(df)[4:ncol(df)]
+  
+  # Find the z-score of each demographic relative to the state
+  # Might be better than percentile. Will track how extreme the point is as well.
+  result <- df |>
+    group_by(STNAME) |>
+    mutate(
+      across(
+        cols,
+        ~ (.x - mean(.x)) / sd(.x)
+      )
+    ) |>
+    ungroup()
+  
+  return(result)
+}
 
-combine_results <- function(data_list, years = c(2020:2024), percentile = TRUE) {
+combine_results <- function(data_list, years = c(2020:2024), transform = "none", presidential = TRUE, governor = TRUE, senate = TRUE) {
   # Transform data into percentile
-  if (percentile == TRUE) {
+  if (transform == "percentile") {
     for (i in 1:(length(data_list) -1 )) {
       data_list[[i]] <- relative_percentile_by_state(data_list[[i]])
     }
+  }
+  if (transform == "z_score") {
+    for (i in 1:(length(data_list) -1 )) {
+      data_list[[i]] <- relative_z_score_by_state(data_list[[i]])
+    }    
   }
   
   # Initialize list
@@ -391,7 +415,7 @@ combine_results <- function(data_list, years = c(2020:2024), percentile = TRUE) 
   
   # FOR TEMP USE ONLY! MAKE ACTUAL SOLUTION LATER!
   results <- results |>
-    left_join(data_list[[length(result)]]$pres_2020[, -c(2, 3)], by = "FIPS")
+    left_join(data_list[[length(data_list)]]$pres_2020[, -c(2, 3)], by = "FIPS")
     
   
   
