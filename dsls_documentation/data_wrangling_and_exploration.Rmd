@@ -206,3 +206,18 @@ county_data_z_score |> select(FIPS, STNAME, CTYNAME, Median_Household_Income, re
     geom_point(size = 0.5) +
   labs(title = "Intrastate Median Household Income Z-Score vs. Relative Margin of Victory")
 ```
+
+```{r exploration 2}
+county_data |> ggplot(aes(x = state_margin, y = margin)) +
+  geom_point() +
+  geom_smooth(method = "lm")
+
+county_data |> ggplot(aes(x = state_margin, y = relative_state_margin)) +
+  geom_point() +
+  geom_smooth(method = "lm")
+
+county_data |> ggplot() +
+  geom_boxplot(aes(x = margin)) +
+  facet_wrap(~ STNAME) +
+  geom_point(aes(x = state_margin, y = 0), color = "red")
+```

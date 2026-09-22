@@ -80,11 +80,22 @@ setup_data <- function(con) {
                 RACE,
                 s.NAME
            ")
+  # ------------------------------------------
+  # Population
+  cat("Formating Population Data...", flush = TRUE)    
   
+  population_data <- demographic_data |>
+    group_by(STNAME, CTYNAME, FIPS) |>
+    summarise(
+      population = sum(COUNT),
+      .groups = "drop"
+    )
+    
   # ------------------------------------------
   # AGE
 
   cat("Formating Age Data...", flush = TRUE)  
+  
   
   # Get the proportion of each age group
   age_data <- demographic_data |>
@@ -307,6 +318,7 @@ setup_data <- function(con) {
   elect2 <- format_election_results(election_pres_2024)
   
   result <- list(
+    population_data = population_data,
     age_data = age_data,
     race_data = race_data,
     education_data = education_data,
@@ -455,7 +467,7 @@ combine_results <- function(data_list, years = c(2020:2024), transform = "none",
   }
   
   # Initialize list
-  results <- data_list[["age_data"]]
+  results <- data_list[["population_data"]]
   
   # Join the remaining list
   for (i in 2:(length(data_list) - 1)) {
