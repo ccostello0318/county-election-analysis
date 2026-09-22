@@ -29,7 +29,21 @@ This model may be useful for "nowcasting" the potential final outcome of an elec
 
 Data has been collected from the following sources:
 
-U.S. Presidential Election Results by County: https://github.com/tonmcg/US_County_Level_Election_Results_08-24
+U.S. Presidential Election (2020 and 2024) Results by County: https://github.com/tonmcg/US_County_Level_Election_Results_08-24
+
+
+
+U.S. State Governor Elections (2020) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/OKL2K1
+
+U.S. Senate Elections (2020) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/ER9XTV
+
+U.S. State Governor Elections (2022) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/OAARCY
+
+U.S. Senate Elections (2022) Results by Precinct: https://dataverse.harvard.edu/file.xhtml?fileId=7412054&version=3.0&toolType=PREVIEW
+
+U.S. State Governor Elections (2024) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DODOBJ (https://dataverse.harvard.edu/api/access/datafile/13730906)
+
+U.S. Senate Elections (2024) Results by Precinct: https://github.com/MEDSL/2024-elections-official/blob/main/2024-senate-county.csv
 
 U.S. Census Data 2020: https://www2.census.gov/programs-surveys/popest/datasets/2020/modified-race-data/
 

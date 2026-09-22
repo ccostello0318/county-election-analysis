@@ -353,6 +353,56 @@ format_election_results <- function(df) {
   return(df)
 }
 
+format_harvard_data <- function(csv_urls = c()) {
+  election_result <- list()
+  
+  
+  for (url in csv_urls) {
+    
+    data <- read.csv(url)
+    
+    year <- data$year[1]
+    
+    data <- data |> filter(office %in% c("US SENATE", "GOVERNOR"))
+    
+    office <- data$office[1]
+    
+    if (office == "GOVERNOR") {
+    }
+    
+    data <- data |> filter(!is.na(county_fips), party_simplified != "") |>
+      mutate(county_fips = sprintf("%05d", county_fips)) |>
+      select(county_fips, state, county_name, party_simplified, candidatevotes, totalvotes) |>
+      group_by(county_fips, state, county_name, party_simplified, totalvotes) |>
+      summarise(
+        candidatevotes = sum(candidatevotes, na.rm = TRUE),
+        .groups = "drop"
+      ) |>
+      pivot_wider(names_from = party_simplified, values_from = candidatevotes, values_fill = NA) |>
+      mutate(diff = REPUBLICAN - DEMOCRAT) |>
+      mutate(margin = diff / totalvotes) |>
+      ungroup() |>
+      select(county_fips, state, county_name, totalvotes, diff, margin)
+    
+    data <- data |> group_by(state) |>
+      mutate(state_margin = sum(diff) / sum(totalvotes)) |>
+      ungroup() |>
+      mutate(relative_state_margin = margin - state_margin) |>
+      rename(FIPS = county_fips,
+             STNAME = state,
+             CTYNAME = county_name,
+             total = totalvotes) |>
+      relocate(FIPS, STNAME, CTYNAME, total, diff, margin, state_margin, relative_state_margin)
+    
+    election_name <- paste(year, office)
+    
+    election_result[[election_name]] <- data
+  }
+  
+  
+  return(election_result)
+}
+
 relative_percentile_by_state <- function(df) {
   # Find columns to be transformed
   cols <- names(df)[4:ncol(df)]
