@@ -300,8 +300,8 @@ setup_data <- function(con) {
   
   cat("Formating Election Data...", flush = TRUE)  
   
-  election_pres_2020 <- read.csv("data/2020_US_County_Level_Presidential_Results.csv")
-  election_pres_2024 <- read.csv("data/2024_US_County_Level_Presidential_Results.csv")
+  election_pres_2020 <- read.csv("data/election_data/2020/2020_US_County_Level_Presidential_Results.csv")
+  election_pres_2024 <- read.csv("data/election_data/2024/2024_US_County_Level_Presidential_Results.csv")
   
   elect1 <- format_election_results(election_pres_2020)
   elect2 <- format_election_results(election_pres_2024)
