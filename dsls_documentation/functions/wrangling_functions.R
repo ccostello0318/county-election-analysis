@@ -453,6 +453,24 @@ relative_z_score_by_state <- function(df) {
   return(result)
 }
 
+centered_median_by_state <- function(df) {
+  # Find columns to be transformed
+  cols <- names(df)[4:ncol(df)]
+  
+  # Center raw data by median of the state
+  result <- df |>
+    group_by(STNAME) |>
+    mutate(
+      across(
+        cols,
+        ~ .x - median(.x)
+      )
+    ) |>
+    ungroup()
+  
+  return(result)  
+}
+
 combine_results <- function(data_list, years = c(2020:2024), transform = "none", presidential = TRUE, governor = TRUE, senate = TRUE) {
   # Transform data into percentile
   if (transform == "percentile") {
@@ -464,6 +482,11 @@ combine_results <- function(data_list, years = c(2020:2024), transform = "none",
     for (i in 1:(length(data_list) -1 )) {
       data_list[[i]] <- relative_z_score_by_state(data_list[[i]])
     }    
+  }
+  if (transform == "median") {
+    for (i in 1:(length(data_list) -1 )) {
+      data_list[[i]] <- centered_median_by_state(data_list[[i]])
+    }   
   }
   
   # Initialize list
