@@ -88,8 +88,14 @@ setup_data <- function(con) {
     group_by(STNAME, CTYNAME, FIPS) |>
     summarise(
       population = sum(COUNT),
-      .groups = "drop"
-    )
+      .groups = "drop") |>
+    rename(
+      state_name = STNAME,
+      county_name = CTYNAME,
+      fips = FIPS
+    ) |>
+    arrange(fips)
+    
     
   # ------------------------------------------
   # AGE
@@ -131,11 +137,11 @@ setup_data <- function(con) {
     rename(
       fips = FIPS,
       state_name = STNAME,
-      county_name = CTYNAME,
-    )
+      county_name = CTYNAME
+    ) |>
     
   # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
 
   # ------------------------------------------
   # RACE  
@@ -179,11 +185,11 @@ setup_data <- function(con) {
     rename(
       fips = FIPS,
       state_name = STNAME,
-      county_name = CTYNAME,
-    )
+      county_name = CTYNAME
+    ) |>
   
   # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
   
   # ------------------------------------------
   # SEX  
@@ -222,11 +228,11 @@ setup_data <- function(con) {
     rename(
       fips = FIPS,
       state_name = STNAME,
-      county_name = CTYNAME,
-    )
+      county_name = CTYNAME
+    ) |>
     
     # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
   
   # ------------------------------
   #        EDUCATION DATA
@@ -353,7 +359,7 @@ setup_data <- function(con) {
     education_data = education_data,
     employment_data = employment_data,
     sex_data = sex_data,
-    election_data = list(pres_2020 = elect1, pres_2024 = elect2)
+    election_data = elections
   )
   
   
