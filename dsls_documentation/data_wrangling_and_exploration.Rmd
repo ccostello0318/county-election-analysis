@@ -34,13 +34,19 @@ U.S. Presidential Election (2020 and 2024) Results by County: https://github.com
 
 
 U.S. State Governor Elections (2020) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/OKL2K1
+MIT Election Data and Science Lab, 2022, "State Precinct-Level Returns 2020", https://doi.org/10.7910/DVN/OKL2K1, Harvard Dataverse, V5
+
 
 U.S. Senate Elections (2020) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/ER9XTV
+MIT Election Data and Science Lab, 2022, "U.S. Senate Precinct-Level Returns 2020", https://doi.org/10.7910/DVN/ER9XTV, Harvard Dataverse, V1
 
 U.S. State Governor Elections (2022) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/OAARCY
 (https://dataverse.harvard.edu/api/access/datafile/14249788)
+MIT Election Data + Science Lab, 2025, "State Offices Precinct-Level Returns 2022", https://doi.org/10.7910/DVN/OAARCY, Harvard Dataverse, V5
+
 
 U.S. Senate Elections (2022) Results by Precinct: https://dataverse.harvard.edu/file.xhtml?fileId=7412054&version=3.0&toolType=PREVIEW
+MIT Election Data and Science Lab, 2023, "U.S. Senate county-level results 2022", https://doi.org/10.7910/DVN/YB60EJ, Harvard Dataverse, V3, UNF:6:bTKVoxZCrClg9pqtRfqg0w== [fileUNF]
 
 
 U.S. State Governor Elections (2024) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DODOBJ (https://dataverse.harvard.edu/api/access/datafile/13730906)
