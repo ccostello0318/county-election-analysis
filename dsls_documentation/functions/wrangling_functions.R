@@ -284,10 +284,10 @@ setup_data <- function(con) {
     
     # rename education level columns
     rename(
-      less_than_hs = "Percent of adults who are not high school graduates, 2019-23",
-      high_school = "Percent of adults who are high school graduates (or equivalent), 2019-23",
-      some_college = "Percent of adults completing some college or associate degree, 2019-23",
-      bachelors_plus = "Percent of adults with a bachelor's degree or higher, 2019-23"
+      edu_less_than_hs = "Percent of adults who are not high school graduates, 2019-23",
+      edu_high_school = "Percent of adults who are high school graduates (or equivalent), 2019-23",
+      edu_some_college = "Percent of adults completing some college or associate degree, 2019-23",
+      edu_bachelors_plus = "Percent of adults with a bachelor's degree or higher, 2019-23"
     ) |>
     
     # reorder the columns
@@ -295,10 +295,10 @@ setup_data <- function(con) {
       fips,
       state_name,
       county_name,
-      less_than_hs,
-      high_school,
-      some_college,
-      bachelors_plus
+      edu_less_than_hs,
+      edu_high_school,
+      edu_some_college,
+      edu_bachelors_plus
     ) |>
     
   # Order by FIPS

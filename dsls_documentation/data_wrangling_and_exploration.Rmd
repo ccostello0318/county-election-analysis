@@ -67,7 +67,7 @@ data_list <- setup_data(con)
 
 county_data_percentile <- combine_results(data_list, years = c(2020:2023), transform = "percentile")
 county_data <- combine_results(data_list, years = c(2020:2023), transform = "median")
-county_data_z_score <- combine_results(data_list, transform = "z_score")
+county_data_z_score <- combine_results(data_list, years = c(2020:2023), transform = "z_score")
 
 summary(county_data_percentile)
 summary(county_data)
@@ -77,36 +77,37 @@ We can see that we have some `NA` values. Let's find the counties which are `NA`
 
 
 ```{r data cleaning 1}
-county_data_percentile[which(is.na(county_data_percentile$less_than_hs)), ] |> select(FIPS, STNAME, CTYNAME)
+county_data_percentile[which(is.na(county_data_percentile$less_than_hs)), ] |> select(fips, state_name, county_name)
 
-county_data_percentile[which(is.na(county_data_percentile$Median_Household_Income)),] |> select(FIPS, STNAME, CTYNAME)
+county_data_percentile[which(is.na(county_data_percentile$median_household_income)), ] |> select(fips, state_name, county_name)
 
-county_data_percentile[which(is.na(county_data_percentile$margin)),] |> select(FIPS, STNAME, CTYNAME)
+county_data_percentile[which(is.na(county_data_percentile$margin)),] |> select(fips, state_name, county_name)
 ```
 
 We can see that we are missing data for Connecticut, Hawaii, Alaska and DC. Connecticut is missing data since the state got rid of their counties in 2022. For now I will not include any of the mentioned states/regions for the purpose of this study.
+
+Power, Idaho was missing data for the 2022 Governor Election. I hard coded the true result into the `setup_data()` function. Data is sourced from:
+https://www.livevoterturnout.com/ENR/idaho/124/77/en/Index_124.html?v=20221125105447
+
 ```{r data cleaning 2}
 county_data <- county_data |> filter(
-  !(STNAME %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 county_data_percentile <- county_data_percentile |> filter(
-  !(STNAME %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 county_data_z_score <- county_data_z_score |> filter(
-  !(STNAME %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
-summary(county_data_percentile)
-summary(county_data)
-summary(county_data_z_score)
 ```
 
 ```{r exploration}
 county_data |> pivot_longer(
-  cols = starts_with("Age"),
+  cols = starts_with("age"),
   names_to = "age_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, age_group, proportion, relative_state_margin) |>
+  select(age_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ age_group) +
@@ -117,7 +118,7 @@ county_data_percentile |> pivot_longer(
   names_to = "age_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, age_group, proportion, relative_state_margin) |>
+  select(age_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ age_group) +
@@ -128,93 +129,100 @@ county_data_z_score |> pivot_longer(
   names_to = "age_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, age_group, proportion, relative_state_margin) |>
+  select(age_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ age_group) +
   labs(title = "Intrastate Age Proportion Z-Score vs. Relative Margin of Victory")
 
 county_data |> pivot_longer(
-  cols = c("White", "Black", "Hispanic", "Asian", "American Indian/Alaskan Native", "Pacific Islander"),
+  cols =starts_with("race"),
   names_to = "race_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, race_group, proportion, relative_state_margin) |>
+  select(race_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ race_group) +
   labs(title = "Race Proportion vs. Relative Margin of Victory")
 
 county_data_percentile |> pivot_longer(
-  cols = c("White", "Black", "Hispanic", "Asian", "American Indian/Alaskan Native", "Pacific Islander"),
+  cols = starts_with("race"),
   names_to = "race_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, race_group, proportion, relative_state_margin) |>
+  select(race_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ race_group) +
   labs(title = "Intrastate Race Proportion Percentile vs. Relative Margin of Victory")
 
 county_data_z_score |> pivot_longer(
-  cols = c("White", "Black", "Hispanic", "Asian", "American Indian/Alaskan Native", "Pacific Islander"),
+  cols = starts_with("race"),
   names_to = "race_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, race_group, proportion, relative_state_margin) |>
+  select(race_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ race_group) +
   labs(title = "Intrastate Race Proportion Z-Score vs. Relative Margin of Victory")
 
 county_data |> pivot_longer(
-  cols = c("less_than_hs", "high_school", "some_college", "bachelors_plus"),
+  cols = starts_with("edu"),
   names_to = "edu_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, edu_group, proportion, relative_state_margin) |>
+  select(edu_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ edu_group) +
   labs(title = "Education Proportion vs. Relative Margin of Victory")
 
 county_data_percentile |> pivot_longer(
-  cols = c("less_than_hs", "high_school", "some_college", "bachelors_plus"),
+  cols = starts_with("edu"),
   names_to = "edu_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, edu_group, proportion, relative_state_margin) |>
+  select(edu_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ edu_group) +
   labs(title = "Intrastate Education Proportion Percentile vs. Relative Margin of Victory")
 
 county_data_z_score |> pivot_longer(
-  cols = c("less_than_hs", "high_school", "some_college", "bachelors_plus"),
+  cols = starts_with("edu"),
   names_to = "edu_group",
   values_to = "proportion"
 ) |> 
-  select(FIPS, STNAME, CTYNAME, edu_group, proportion, relative_state_margin) |>
+  select(edu_group, proportion, relative_state_margin) |>
   ggplot(aes(x = proportion, y = relative_state_margin)) +
     geom_point(size = 0.5) +
     facet_wrap(~ edu_group) +
   labs(title = "Intrastate Education Proportion Z-Score vs. Relative Margin of Victory")
 
-county_data |> select(FIPS, STNAME, CTYNAME, Median_Household_Income, relative_state_margin) |>
-  ggplot(aes(x = Median_Household_Income, y = relative_state_margin)) +
+county_data |> select(median_household_income, relative_state_margin) |>
+  ggplot(aes(x = median_household_income, y = relative_state_margin)) +
     geom_point(size = 0.5) +
   labs(title = "Median Household Income vs. Relative Margin of Victory")
 
-county_data_percentile |> select(FIPS, STNAME, CTYNAME, Median_Household_Income, relative_state_margin) |>
-  ggplot(aes(x = Median_Household_Income, y = relative_state_margin)) +
+county_data_percentile |> select(median_household_income, relative_state_margin) |>
+  ggplot(aes(x = median_household_income, y = relative_state_margin)) +
     geom_point(size = 0.5) +
   labs(title = "Intrastate Median Household Income Percentile vs. Relative Margin of Victory")
 
-county_data_z_score |> select(FIPS, STNAME, CTYNAME, Median_Household_Income, relative_state_margin) |>
-  ggplot(aes(x = Median_Household_Income, y = relative_state_margin)) +
+county_data_z_score |> select(median_household_income, relative_state_margin) |>
+  ggplot(aes(x = median_household_income, y = relative_state_margin)) +
     geom_point(size = 0.5) +
   labs(title = "Intrastate Median Household Income Z-Score vs. Relative Margin of Victory")
+
+county_data_z_score |> select(population, relative_state_margin) |>
+  ggplot(aes(x = population, y = relative_state_margin)) +
+    geom_point(size = 0.5) +
+  labs(title = "Intrastate Population Z-Score vs. Relative Margin of Victory")
 ```
+
+
 
 ```{r exploration 2}
 county_data |> ggplot(aes(x = state_margin, y = margin)) +
