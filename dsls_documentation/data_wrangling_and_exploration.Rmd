@@ -89,7 +89,7 @@ We can see that we have some `NA` values. Let's find the counties which are `NA`
 
 
 ```{r data cleaning 1}
-county_data_percentile[which(is.na(county_data_percentile$less_than_hs)),] |> select(FIPS, STNAME, CTYNAME)
+county_data_percentile[which(is.na(county_data_percentile$less_than_hs)), ] |> select(FIPS, STNAME, CTYNAME)
 
 county_data_percentile[which(is.na(county_data_percentile$Median_Household_Income)),] |> select(FIPS, STNAME, CTYNAME)
 
