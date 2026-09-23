@@ -391,9 +391,19 @@ download_data <- function(url) {
 get_election_data <- function(csv_urls = c(), csv_files = c()) {
   election_result <- list() 
   
-  for (url in csv_urls) {
-    
-    data <- download_data(url)
+  # Marks whether a data source is a URL or file directory
+  sources <- c(
+    lapply(csv_files, function(x) list(type = "file", value = x)),
+    lapply(csv_urls, function(x) list(type = "url", value = x))
+  )
+  
+  for (source in sources) {
+    print(source)
+    if (source$type == "url") {
+      data <- download_data(source$value)
+    } else {
+      data <- read.csv(source$value)
+    }
     
     # fix formatting issue
     
@@ -421,6 +431,11 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       election_year <- year(election_date)
     }
     
+    # If a column uses "candidatevotes" to denote votes rather than "votes," change it to "votes"
+    if ("candidatevotes" %in% names(data)) {
+      names(data)[names(data) == "candidatevotes"] <- "votes"
+    }
+    
     office <- data$office[1]
     election_name <- paste(election_year, office)
     
@@ -436,16 +451,25 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       # Force FIPS to be 5 digits
       mutate(county_fips = sprintf("%05d", county_fips)) |>
       
+      # Replace empty string in party_simplified with NA
+      mutate(
+        party_simplified = na_if(party_simplified, ""),
+        
+        # * means votes withheld due to privacy considerations w/ low turnout, replace with NA
+        # since the number of voters is so small, we can ignore them.
+        votes = na_if(as.character(votes), "*"),
+        
+        # ensure "votes" is are numeric
+        votes = as.numeric(votes)) |>
+      
       # Select and group by appropriate counties and simplified parties, get vote totals per county
       select(county_fips, state, county_name, office, party_simplified, votes) |> 
       group_by(county_fips, state, county_name, office, party_simplified) |> 
       summarise(
-        votes = sum(as.numeric(votes)),
+        votes = sum(as.numeric(votes), na.rm = TRUE),
+        suppressed = any(is.na(votes)),
         .groups = "drop") |> 
       ungroup() |>
-      
-      # Replace empty string in party_simplified with NA
-      mutate(party_simplified = na_if(party_simplified, "")) |>
       
       # Create wide table
       pivot_wider(names_from = party_simplified, values_from = votes, values_fill = 0)
@@ -470,6 +494,9 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       mutate(
         relative_state_margin = margin - state_margin
       )
+    
+    # deterministic ordering
+    data <- data |> arrange(county_fips)
     
     
     election_result[[election_name]] <- data
