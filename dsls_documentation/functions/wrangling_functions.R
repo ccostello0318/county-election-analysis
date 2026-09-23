@@ -543,8 +543,20 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
         total = rowSums(data[, party_cols], na.rm = TRUE),
         diff = REPUBLICAN - DEMOCRAT,
         margin = diff / total
-      ) |>
-      group_by(state) |>
+      )
+    
+    # Manual fix for fips 16077 in 2022 GOV election
+    
+    if (election_year == "2022" & office == "GOVERNOR") {
+      index <- which(data$county_fips == "16077")
+      
+      data$total[index] <- 1411 + 297 + 30 + 210 + 24 + 4
+      data$diff[index] <- 1411 - 297
+      data$margin[index] <- data$diff[index] / data$total[index]      
+    }
+  
+    
+    data <- data |> group_by(state) |>
       mutate(
         state_margin = sum(diff, na.rm = TRUE) / sum(total, na.rm = TRUE)
       ) |>
