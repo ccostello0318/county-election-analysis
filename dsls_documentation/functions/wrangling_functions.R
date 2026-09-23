@@ -12,15 +12,15 @@ setup_data <- function(con) {
   
   imprace_key <- data.frame(
     IMPRACE = seq(1, 31),
-    NAME = c("White", "Black", "American Indian/Alaskan Native", "Asian", "Pacific Islander", rep("Mixed", 26))
+    NAME = c("race_white", "race_black", "race_american_indian", "race_asian", "race_pacific_islander", rep("race_mixed", 26))
   )
   origin_key <- data.frame(
     ORIGIN = c(1, 2),
-    NAME = c("Non-Hispanic", "Hispanic")
+    NAME = c("race_non_hispanic", "race_hispanic")
   )
   sex_key <- data.frame(
     SEX = c(1, 2),
-    NAME = c("Male", "Female")
+    NAME = c("sex_male", "sex_female")
   )
   
   # Write keys into the database
@@ -46,10 +46,10 @@ setup_data <- function(con) {
                 
                 -- group the ages together
                 CASE
-                    WHEN d.AGE BETWEEN 0 AND 17 THEN 'Age_0_17'
-                    WHEN d.AGE BETWEEN 18 AND 29 THEN 'Age_18_29'
-                    WHEN d.AGE BETWEEN 30 AND 64 THEN 'Age_30_64'
-                    WHEN d.AGE >= 65 THEN 'Age_65_PLUS'
+                    WHEN d.AGE BETWEEN 0 AND 17 THEN 'age_0_17'
+                    WHEN d.AGE BETWEEN 18 AND 29 THEN 'age_18_29'
+                    WHEN d.AGE BETWEEN 30 AND 64 THEN 'age_30_64'
+                    WHEN d.AGE >= 65 THEN 'age_65_plus'
                 END AS AGE_GROUP,
                 
                 -- if origin is Hispanic, use that as the race
@@ -121,11 +121,18 @@ setup_data <- function(con) {
       FIPS,
       STNAME,
       CTYNAME,
-      Age_0_17,
-      Age_18_29,
-      Age_30_64,
-      Age_65_PLUS
+      age_0_17,
+      age_18_29,
+      age_30_64,
+      age_65_plus
     ) |>
+    
+    # Rename columns
+    rename(
+      fips = FIPS,
+      state_name = STNAME,
+      county_name = CTYNAME,
+    )
     
   # Order by FIPS
     arrange(FIPS)
@@ -159,15 +166,22 @@ setup_data <- function(con) {
       FIPS,
       STNAME,
       CTYNAME,
-      White,
-      Black,
-      Hispanic,
-      Asian,
-      `American Indian/Alaskan Native`,
-      `Pacific Islander`,
-      Mixed
+      race_white,
+      race_black,
+      race_hispanic,
+      race_asian,
+      race_american_indian,
+      race_pacific_islander,
+      race_mixed
     ) |>
-    
+  
+  # Rename columns
+    rename(
+      fips = FIPS,
+      state_name = STNAME,
+      county_name = CTYNAME,
+    )
+  
   # Order by FIPS
     arrange(FIPS)
   
@@ -200,9 +214,16 @@ setup_data <- function(con) {
       FIPS,
       STNAME,
       CTYNAME,
-      Male,
-      Female
+      sex_male,
+      sex_female
     ) |>
+    
+    # Rename columns
+    rename(
+      fips = FIPS,
+      state_name = STNAME,
+      county_name = CTYNAME,
+    )
     
     # Order by FIPS
     arrange(FIPS)
@@ -237,12 +258,12 @@ setup_data <- function(con) {
   
     # rename some columns for consistency
     rename(
-      FIPS = `FIPS.Code`,
-      STNAME = State,
-      CTYNAME = Area.name,
+      fips = `FIPS.Code`,
+      state_name = State,
+      county_name = Area.name,
       EDUCATION = Attribute
       ) |>
-    group_by(STNAME, CTYNAME, FIPS, EDUCATION) |>
+    group_by(state_name, county_name, fips, EDUCATION) |>
     
     # change values from 0-100 to 0-1
     summarise(
@@ -265,9 +286,9 @@ setup_data <- function(con) {
     
     # reorder the columns
     relocate(
-      FIPS,
-      STNAME,
-      CTYNAME,
+      fips,
+      state_name,
+      county_name,
       less_than_hs,
       high_school,
       some_college,
@@ -275,7 +296,7 @@ setup_data <- function(con) {
     ) |>
     
   # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
 
     # ------------------------------
     #       EMPLOYMENT DATA
@@ -299,23 +320,31 @@ setup_data <- function(con) {
     
     # Rename columns
     rename(
-      FIPS = FIPS_Code,
-      STNAME = State,
-      CTYNAME = Area_Name,
-      Median_Household_Income = Value
+      fips = FIPS_Code,
+      state_name = State,
+      county_name = Area_Name,
+      median_household_income = Value
       ) |>
-    select(FIPS, STNAME, CTYNAME, Median_Household_Income)
+    select(fips, state_name, county_name, median_household_income)
    
   # -------------------------------------------- 
   # Election Results
   
   cat("Formating Election Data...", flush = TRUE)  
   
-  election_pres_2020 <- read.csv("data/election_data/2020/2020_US_County_Level_Presidential_Results.csv")
-  election_pres_2024 <- read.csv("data/election_data/2024/2024_US_County_Level_Presidential_Results.csv")
-  
-  elect1 <- format_election_results(election_pres_2020)
-  elect2 <- format_election_results(election_pres_2024)
+  elections <- get_election_data(
+    csv_urls  = c(
+      "https://raw.githubusercontent.com/MEDSL/2024-elections-official/refs/heads/main/2024-senate-county.csv",
+      "https://dataverse.harvard.edu/api/access/datafile/13730906"
+    ),
+    csv_files = c(
+      "data/election_data/2020/2020_PRESIDENT_county_general.csv",
+      "data/election_data/2020/2020_SENATE_precinct_general.csv",
+      "data/election_data/2020/2020_STATE_precinct_general.csv",
+      "data/election_data/2022/2022_SENATE_precinct_general.csv",
+      "data/election_data/2022/2022_STATE_precinct_general.csv",
+      "data/election_data/2024/2024_PRESIDENT_county_general.csv"
+    ))
   
   result <- list(
     population_data = population_data,
@@ -331,36 +360,36 @@ setup_data <- function(con) {
   return(result)
 }
 
-format_election_results <- function(df) {
+format_pres_results <- function(df) {
   df <- df |>
     # Ignore DC for Presidential Elections
     filter(state_name != "District of Columbia") |>
     
     # Ensure FIPS code is 5 digits long
-    mutate(county_fips = sprintf("%05d", county_fips)) |>
+    mutate(
+      county_fips = sprintf("%05d", county_fips),
+      office = "US PRESIDENT") |>
     
     # Rename columns
     rename(
-      STNAME = state_name,
-      CTYNAME = county_name,
-      FIPS = county_fips,
+      fips = county_fips,
       total = total_votes,
       margin = per_point_diff
       ) |>
     
-    # Select appropriate columns
-    select(STNAME, CTYNAME, FIPS, total, diff, margin) |>
-    
-    # Relocate columns
-    relocate(FIPS, STNAME, CTYNAME, total, diff, margin) |>
+    # Select appropriate columns in order
+    select(fips, state_name, county_name, office, total, diff, margin) |>
     
     # Get state margin
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(state_margin = sum(diff) / sum(total)) |>
     ungroup() |>
     
     # Get relative margin for each county (relative to its state)
-    mutate(relative_state_margin = margin - state_margin)
+    mutate(relative_state_margin = margin - state_margin) |>
+    
+    # Arrange by fips
+    arrange(fips)
   
   return(df)
 }
@@ -404,6 +433,29 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
     } else {
       data <- read.csv(source$value)
     }
+    
+    # If the office col doesn't exist, it's Presidential
+    if (!("office" %in% colnames(data))) {
+      # Use Presidential election formatting
+      office <- "US PRESIDENT"
+      
+      # Get the year from the file directory directly
+      year <- source |> substr(20, 23)
+        
+      # Bug: year will be a vector with empty string in first index
+      # Use second index I guess
+      election_name <- paste(year[2], office)
+      
+      #print(year)
+      #print(office)
+      
+      #print(election_name)
+      
+      election_result[[election_name]] <- format_pres_results(data)
+      
+      next
+    }
+    
     
     # fix formatting issue
     
@@ -493,10 +545,26 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       ungroup() |>
       mutate(
         relative_state_margin = margin - state_margin
-      )
-    
+      ) |>
+      select(
+        county_fips,
+        state,
+        county_name,
+        office,
+        total,
+        diff,
+        margin,
+        state_margin,
+        relative_state_margin
+      ) |>
+      
+    # rename columns
+      rename(
+        state_name = state,
+        fips = county_fips)
+      
     # deterministic ordering
-    data <- data |> arrange(county_fips)
+    data <- data |> arrange(fips)
     
     
     election_result[[election_name]] <- data
