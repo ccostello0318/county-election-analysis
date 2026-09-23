@@ -588,7 +588,7 @@ relative_percentile_by_state <- function(df) {
   # Percentile, but subtract 0.5 so that 0 corresponds to median
   # and + corresponds to larger than median and vice versa
   result <- df |>
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(
       across(
         cols,
@@ -607,7 +607,7 @@ relative_z_score_by_state <- function(df) {
   # Find the z-score of each demographic relative to the state
   # Might be better than percentile. Will track how extreme the point is as well.
   result <- df |>
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(
       across(
         cols,
@@ -625,7 +625,7 @@ centered_median_by_state <- function(df) {
   
   # Center raw data by median of the state
   result <- df |>
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(
       across(
         cols,
