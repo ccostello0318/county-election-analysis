@@ -637,7 +637,7 @@ centered_median_by_state <- function(df) {
   return(result)  
 }
 
-combine_results <- function(data_list, years = c(2020:2024), transform = "none", presidential = TRUE, governor = TRUE, senate = TRUE) {
+combine_results <- function(data_list, transform = "none", years = c(2020:2023), offices = c("US PRESIDENT", "US SENATE", "GOVERNOR")) {
   # Transform data into percentile
   if (transform == "percentile") {
     for (i in 1:(length(data_list) -1 )) {
@@ -655,18 +655,60 @@ combine_results <- function(data_list, years = c(2020:2024), transform = "none",
     }   
   }
   
+  # Get election data
+  election_data <- data_list$election_data
+  
+  # Get election names
+  election_names <- names(election_data)
+  
+  # Extract year and office
+  election_years <- as.numeric(sub(" .*", "", election_names))
+  election_offices <- sub("^[0-9]+ ", "", election_names)
+  
+  # Keep elections matching both conditions
+  keep <- election_years %in% years &
+    election_offices %in% offices
+  
+  election_data <- election_data[keep]
+  
+  # Combine all selected elections into one data frame
+  election_data <- purrr::imap_dfr(election_data, function(x, election_name) {
+    
+    election_year <- as.numeric(sub(" .*", "", election_name))
+    election_office <- sub("^[0-9]+ ", "", election_name)
+    
+    x |>
+      mutate(
+        year = election_year,
+        office = election_office
+      )
+  }) |>
+    # Select necessary columns
+    select(
+      fips,
+      year,
+      office,
+      total,
+      diff,
+      margin,
+      state_margin,
+      relative_state_margin)
+    
+  
+  
+  
   # Initialize list
   results <- data_list[["population_data"]]
   
   # Join the remaining list
   for (i in 2:(length(data_list) - 1)) {
     results <- results |>
-      left_join(data_list[[i]][, -c(2, 3)], by = "FIPS")
+      left_join(data_list[[i]][, -c(2, 3)], by = "fips")
   }
   
-  # FOR TEMP USE ONLY! MAKE ACTUAL SOLUTION LATER!
+  # Join election data
   results <- results |>
-    left_join(data_list[[length(data_list)]]$pres_2020[, -c(2, 3)], by = "FIPS")
+    left_join(election_data, by = "fips")
     
   
   
