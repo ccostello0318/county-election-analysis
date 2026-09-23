@@ -333,7 +333,7 @@ setup_data <- function(con) {
 
 format_election_results <- function(df) {
   df <- df |>
-    # Ignore DC
+    # Ignore DC for Presidential Elections
     filter(state_name != "District of Columbia") |>
     
     # Ensure FIPS code is 5 digits long
@@ -365,50 +365,115 @@ format_election_results <- function(df) {
   return(df)
 }
 
-format_harvard_data <- function(csv_urls = c()) {
-  election_result <- list()
+download_data <- function(url) {
+  # increase timeout to 10 minutes per url
+  options(timeout = 600)
   
+  # create temp file
+  tmp <- tempfile(fileext = ".csv")
+  
+  # download file using libcurl method
+  download.file(
+    url,
+    tmp,
+    method = "libcurl",
+    mode = "wb"
+  )
+  
+  data <- read.csv(tmp)
+  
+  # remove temp file
+  unlink(tmp)
+  
+  return(data)
+}
+
+get_election_data <- function(csv_urls = c(), csv_files = c()) {
+  election_result <- list() 
   
   for (url in csv_urls) {
     
-    data <- read.csv(url)
+    data <- download_data(url)
     
-    year <- data$year[1]
+    # fix formatting issue
     
+    data <- data |> mutate(
+      office = if_else(
+        office == "GOVERNOR AND LIEUTENANT GOVERNOR",
+        "GOVERNOR",
+        office
+      )
+    )
+    
+    # Only look at US SENATE and GOVERNOR races
     data <- data |> filter(office %in% c("US SENATE", "GOVERNOR"))
     
-    office <- data$office[1]
     
-    if (office == "GOVERNOR") {
+    # Get election year and office name
+    
+    # If column "year" exists, use it. Otherwise get from a "Date" column.
+    # Ignores upper/lower case.
+    
+    if ("year" %in% tolower(names(data))) {
+      election_year <- data[[which(tolower(names(data)) == "year")]][1]
+    } else if ("date" %in% tolower(names(data))) {
+      election_date <- data[[which(tolower(names(data)) == "date")]][1]
+      election_year <- year(election_date)
     }
     
-    data <- data |> filter(!is.na(county_fips), party_simplified != "") |>
+    office <- data$office[1]
+    election_name <- paste(election_year, office)
+    
+    
+    
+    data <- data |>
+      # Only want result totals
+      filter(mode == "TOTAL") |>
+      
+      # Only want data for counties
+      filter(!is.na(county_fips)) |>
+      
+      # Force FIPS to be 5 digits
       mutate(county_fips = sprintf("%05d", county_fips)) |>
-      select(county_fips, state, county_name, party_simplified, candidatevotes, totalvotes) |>
-      group_by(county_fips, state, county_name, party_simplified, totalvotes) |>
+      
+      # Select and group by appropriate counties and simplified parties, get vote totals per county
+      select(county_fips, state, county_name, office, party_simplified, votes) |> 
+      group_by(county_fips, state, county_name, office, party_simplified) |> 
       summarise(
-        candidatevotes = sum(candidatevotes, na.rm = TRUE),
-        .groups = "drop"
+        votes = sum(as.numeric(votes)),
+        .groups = "drop") |> 
+      ungroup() |>
+      
+      # Replace empty string in party_simplified with NA
+      mutate(party_simplified = na_if(party_simplified, "")) |>
+      
+      # Create wide table
+      pivot_wider(names_from = party_simplified, values_from = votes, values_fill = 0)
+    
+    
+    # Now add total, diff, margin, state_margin, and relative_state_margin
+    
+    # Get party cols
+    party_cols <- 5:ncol(data)
+    
+    data <- data |>
+      mutate(
+        total = rowSums(data[, party_cols], na.rm = TRUE),
+        diff = REPUBLICAN - DEMOCRAT,
+        margin = diff / total
       ) |>
-      pivot_wider(names_from = party_simplified, values_from = candidatevotes, values_fill = NA) |>
-      mutate(diff = REPUBLICAN - DEMOCRAT) |>
-      mutate(margin = diff / totalvotes) |>
+      group_by(state) |>
+      mutate(
+        state_margin = sum(diff, na.rm = TRUE) / sum(total, na.rm = TRUE)
+      ) |>
       ungroup() |>
-      select(county_fips, state, county_name, totalvotes, diff, margin)
+      mutate(
+        relative_state_margin = margin - state_margin
+      )
     
-    data <- data |> group_by(state) |>
-      mutate(state_margin = sum(diff) / sum(totalvotes)) |>
-      ungroup() |>
-      mutate(relative_state_margin = margin - state_margin) |>
-      rename(FIPS = county_fips,
-             STNAME = state,
-             CTYNAME = county_name,
-             total = totalvotes) |>
-      relocate(FIPS, STNAME, CTYNAME, total, diff, margin, state_margin, relative_state_margin)
-    
-    election_name <- paste(year, office)
     
     election_result[[election_name]] <- data
+    
   }
   
   
