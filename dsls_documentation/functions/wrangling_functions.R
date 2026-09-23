@@ -135,7 +135,7 @@ setup_data <- function(con) {
     )
     
   # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
 
   # ------------------------------------------
   # RACE  
@@ -183,7 +183,7 @@ setup_data <- function(con) {
     )
   
   # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
   
   # ------------------------------------------
   # SEX  
@@ -226,7 +226,7 @@ setup_data <- function(con) {
     )
     
     # Order by FIPS
-    arrange(FIPS)
+    arrange(fips)
   
   # ------------------------------
   #        EDUCATION DATA
