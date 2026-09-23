@@ -57,7 +57,7 @@ dbWriteTable(con, "2020_demographics", read.csv("data/MARC2020-County-US.csv"), 
 data_list <- setup_data(con)
 
 county_data_percentile <- combine_results(data_list, years = c(2020:2023), transform = "percentile")
-county_data <- combine_results(data_list, years = c(2020:2023), transform = "none")
+county_data <- combine_results(data_list, years = c(2020:2023), transform = "median")
 county_data_z_score <- combine_results(data_list, transform = "z_score")
 
 summary(county_data_percentile)
