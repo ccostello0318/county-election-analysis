@@ -340,7 +340,6 @@ setup_data <- function(con) {
   
   elections <- get_election_data(
     csv_urls  = c(
-      "https://raw.githubusercontent.com/MEDSL/2024-elections-official/refs/heads/main/2024-senate-county.csv",
       "https://dataverse.harvard.edu/api/access/datafile/13730906"
     ),
     csv_files = c(
@@ -349,7 +348,8 @@ setup_data <- function(con) {
       "data/election_data/2020/2020_STATE_precinct_general.csv",
       "data/election_data/2022/2022_SENATE_precinct_general.csv",
       "data/election_data/2022/2022_STATE_precinct_general.csv",
-      "data/election_data/2024/2024_PRESIDENT_county_general.csv"
+      "data/election_data/2024/2024_PRESIDENT_county_general.csv",
+      "data/election_data/2024/2024_SENATE_precinct_general.csv"
     ))
   
   result <- list(
