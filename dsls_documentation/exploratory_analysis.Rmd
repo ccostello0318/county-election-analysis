@@ -46,12 +46,39 @@ abline(h = 0, lty = 2)
 
 ### Normality of Residuals
 ```{r}
-qqnorm(res,
-       main = "Normal Q-Q Plot")
+qqnorm(res, main = "Normal Q-Q Plot")
 qqline(res)
 ```
+This is a thin tail distribution.
+
 
 ### Independent Residuals
 They unfortunately are not. County results are likely to be correlated with one another due to national political environments. Perhaps each election can be separated when building the model.
 
+
+### Exploring logit model
+```{r}
+# Transform data from -1 to 1, then take the logit
+county_data$state_margin_logit <- qlogis((county_data$state_margin + 1) / 2)
+county_data$margin_logit <- qlogis((county_data$margin + 1) / 2)
+
+lmodel_logit <- lm(margin_logit ~ state_margin, data = county_data)
+
+fit_logit <- fitted(lmodel_logit)
+res_logit <- residuals(lmodel_logit)
+
+summary(lmodel_logit)
+
+ggplot(county_data,
+       aes(x = state_margin_logit,
+           y = margin_logit)) +
+  geom_point(alpha = 0.2) +
+  geom_smooth(method = "loess", se = FALSE) +
+  geom_smooth(method = "lm", se = FALSE, linetype = 2)
+
+
+plot(fit_logit, res_logit)
+qqnorm(res_logit)
+qqline(res_logit)
+```
 
