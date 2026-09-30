@@ -1,0 +1,905 @@
+## 1. Verify response and predictor
+
+```{r}
+summary(county_data[, c("margin", "state_margin")])
+
+range(county_data$margin, na.rm = TRUE)
+range(county_data$state_margin, na.rm = TRUE)
+
+sum(!is.finite(county_data$margin))
+sum(!is.finite(county_data$state_margin))
+
+cor(
+  county_data$margin,
+  county_data$state_margin,
+  use = "complete.obs"
+)
+```
+
+## 2. Transform margins to (0, 1)
+
+```{r}
+county_data$margin_beta <-
+  (county_data$margin + 1) / 2
+
+county_data$state_margin_beta <-
+  (county_data$state_margin + 1) / 2
+
+county_data$margin_logit <-
+  qlogis(county_data$margin_beta)
+
+county_data$state_margin_logit <-
+  qlogis(county_data$state_margin_beta)
+
+range(county_data$margin_beta)
+range(county_data$state_margin_beta)
+
+sum(!is.finite(county_data$margin_logit))
+sum(!is.finite(county_data$state_margin_logit))
+```
+
+## 3. Compare raw and logit-scale relationships
+
+```{r}
+ggplot(county_data,
+       aes(x = state_margin,
+           y = margin)) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "loess", se = FALSE) +
+  geom_smooth(method = "lm", se = FALSE, linetype = 2) +
+  labs(title = "Raw Scale State Margin vs. County Margin")
+
+ggplot(county_data,
+       aes(x = state_margin_logit,
+           y = margin_logit)) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "loess", se = FALSE) +
+  geom_smooth(method = "lm", se = FALSE, linetype = 2) +
+  labs(title = "Logit Scale State Margin vs. County Margin")
+```
+
+## 4. Check relationship by election
+
+```{r}
+ggplot(county_data,
+       aes(x = state_margin_logit,
+           y = margin_logit)) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "lm", se = FALSE) +
+  facet_grid(year ~ office)
+
+ggplot(county_data,
+       aes(x = state_margin,
+           y = margin)) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "lm", se = FALSE) +
+  facet_grid(year ~ office)
+```
+
+Idea: the massive spread is suggesting that we need more demographic data for each county in order to build a better predictive model.
+
+## 5. Baseline Beta regression
+
+```{r}
+library(betareg)
+
+beta0 <- betareg(
+  margin_beta ~ state_margin_logit,
+  data = county_data
+)
+
+summary(beta0)
+
+coef(beta0)
+
+summary(beta0)$coefficients
+
+par(mfrow = c(2, 2))
+
+plot(beta0)
+
+par(mfrow = c(1, 1))
+```
+
+Find potential outliers of the model
+
+```{r}
+# find potential outliers
+cooks <- cooks.distance(beta0)
+
+county_data[order(cooks, decreasing = TRUE),
+            c("year", "office", "state_name", "county_name",
+              "margin", "state_margin")][1:15, ]
+```
+
+These outliers are counties that are significantly different in some way from the state as a whole. Perhaps the demographic data can distinguish these counties. How are these counties different from the state as a whole?
+
+However, are these outliers influential?
+
+```{r}
+beta0_coef <- coef(beta0)
+
+beta0_no_influential <- betareg(
+  margin_beta ~ state_margin_logit,
+  data = county_data,
+  subset = cooks < 0.003
+)
+
+rbind(
+  Full = coef(beta0),
+  Without_high_Cook = coef(beta0_no_influential)
+)
+```
+
+We find that the including/not including these outlier points doesn't overly change the coefficents of our model.
+
+We should also check the Beta model's residual distribution.
+
+```{r}
+res_beta <- residuals(beta0, type = "quantile")
+
+qqnorm(res_beta)
+qqline(res_beta)
+
+hist(res_beta,
+     breaks = 40,
+     main = "Beta regression quantile residuals",
+     xlab = "Quantile residual")
+```
+
+Residuals here are left skewed.
+
+```{r}
+summary(res_beta)
+
+mean(res_beta)
+sd(res_beta)
+
+e1071::skewness(res_beta)
+```
+
+The negative skewness confirms the left skew. Let's see if it's cause by office
+
+```{r}
+beta1 <- betareg(
+  margin_beta ~ state_margin_logit + office,
+  data = county_data
+)
+
+summary(beta1)
+
+AIC(beta0, beta1)
+```
+
+```{r}
+beta2 <- betareg(
+  margin_beta ~ state_margin_logit * office,
+  data = county_data
+)
+
+summary(beta2)
+
+AIC(beta0, beta1, beta2)
+```
+
+```{r}
+beta_pop <- betareg(
+  margin_beta ~ state_margin_logit * office + population,
+  data = county_data
+)
+
+summary(beta_pop)
+
+AIC(beta2, beta_pop)
+```
+
+```{r}
+beta_race <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed,
+  data = county_data
+)
+
+summary(beta_race)
+
+AIC(beta_pop, beta_race)
+```
+
+```{r}
+res_race <- residuals(beta_race, type = "quantile")
+
+summary(res_race)
+mean(res_race)
+sd(res_race)
+e1071::skewness(res_race)
+
+qqnorm(res_race)
+qqline(res_race)
+```
+
+```{r}
+beta_age <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus,
+  data = county_data
+)
+
+summary(beta_age)
+
+AIC(beta_race, beta_age)
+```
+
+```{r}
+res_age <- residuals(beta_age, type = "quantile")
+
+summary(res_age)
+mean(res_age)
+sd(res_age)
+e1071::skewness(res_age)
+
+qqnorm(res_age)
+qqline(res_age)
+```
+
+```{r}
+beta_sex <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female,
+  data = county_data
+)
+
+summary(beta_sex)
+
+AIC(beta_age, beta_sex)
+```
+
+```{r}
+res_sex <- residuals(beta_sex, type = "quantile")
+
+summary(res_sex)
+mean(res_sex)
+sd(res_sex)
+e1071::skewness(res_sex)
+
+qqnorm(res_sex)
+qqline(res_sex)
+```
+
+```{r}
+beta_edu <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus,
+  data = county_data
+)
+
+summary(beta_edu)
+
+AIC(beta_sex, beta_edu)
+```
+
+```{r}
+res_edu <- residuals(beta_edu, type = "quantile")
+
+summary(res_edu)
+mean(res_edu)
+sd(res_edu)
+e1071::skewness(res_edu)
+
+qqnorm(res_edu)
+qqline(res_edu)
+```
+
+```{r}
+beta_income <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus +
+    median_household_income,
+  data = county_data
+)
+
+summary(beta_income)
+
+AIC(beta_edu, beta_income)
+```
+
+Don't include income
+
+Add the interactions
+
+```{r}
+beta_race_int <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus +
+    state_margin_logit:race_black +
+    state_margin_logit:race_hispanic +
+    state_margin_logit:race_asian +
+    state_margin_logit:race_american_indian +
+    state_margin_logit:race_pacific_islander +
+    state_margin_logit:race_mixed,
+  data = county_data
+)
+
+summary(beta_race_int)
+
+AIC(beta_edu, beta_race_int)
+```
+
+```{r}
+res_race_int <- residuals(beta_race_int, type = "quantile")
+
+summary(res_race_int)
+mean(res_race_int)
+sd(res_race_int)
+e1071::skewness(res_race_int)
+
+qqnorm(res_race_int)
+qqline(res_race_int)
+
+plot(
+  fitted(beta_race_int),
+  res_race_int,
+  xlab = "Fitted values",
+  ylab = "Quantile residuals"
+)
+abline(h = 0, lty = 2)
+```
+
+```{r}
+beta_age_int <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus +
+    state_margin_logit:race_black +
+    state_margin_logit:race_hispanic +
+    state_margin_logit:race_asian +
+    state_margin_logit:race_american_indian +
+    state_margin_logit:race_pacific_islander +
+    state_margin_logit:race_mixed +
+    state_margin_logit:age_18_29 +
+    state_margin_logit:age_30_64 +
+    state_margin_logit:age_65_plus,
+  data = county_data
+)
+
+summary(beta_age_int)
+AIC(beta_race_int, beta_age_int)
+```
+
+```{r}
+beta_sex_int <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus +
+    state_margin_logit:race_black +
+    state_margin_logit:race_hispanic +
+    state_margin_logit:race_asian +
+    state_margin_logit:race_american_indian +
+    state_margin_logit:race_pacific_islander +
+    state_margin_logit:race_mixed +
+    state_margin_logit:age_18_29 +
+    state_margin_logit:age_30_64 +
+    state_margin_logit:age_65_plus +
+    state_margin_logit:sex_female,
+  data = county_data
+)
+
+summary(beta_sex_int)
+AIC(beta_age_int, beta_sex_int)
+```
+
+```{r}
+beta_edu_int <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus +
+    state_margin_logit:race_black +
+    state_margin_logit:race_hispanic +
+    state_margin_logit:race_asian +
+    state_margin_logit:race_american_indian +
+    state_margin_logit:race_pacific_islander +
+    state_margin_logit:race_mixed +
+    state_margin_logit:age_18_29 +
+    state_margin_logit:age_30_64 +
+    state_margin_logit:age_65_plus +
+    state_margin_logit:sex_female +
+    state_margin_logit:edu_high_school +
+    state_margin_logit:edu_some_college +
+    state_margin_logit:edu_bachelors_plus,
+  data = county_data
+)
+
+summary(beta_edu_int)
+AIC(beta_sex_int, beta_edu_int)
+```
+
+```{r}
+res_beta_edu_int <- residuals(beta_edu, type = "quantile")
+
+summary(res_beta_edu_int)
+mean(res_beta_edu_int)
+sd(res_beta_edu_int)
+e1071::skewness(res_beta_edu_int)
+
+qqnorm(res_beta_edu_int)
+qqline(res_beta_edu_int)
+```
+
+```{r}
+AIC(
+  beta_edu,
+  beta_race_int,
+  beta_age_int,
+  beta_sex_int,
+  beta_edu_int
+)
+```
+
+```{r model function (to be moved)}
+validate_model <- function(model, transform = "median") {
+  
+  # Create testing data
+  test_data <- combine_results(
+    data_list,
+    transform = transform,
+    years = 2024
+  ) |>
+    filter(
+      !(state_name %in% c(
+        "Alaska",
+        "District of Columbia",
+        "Connecticut",
+        "Hawaii"
+      ))
+    )
+  
+  # Check missing data
+  missing_data <- test_data |>
+    summarise(
+      n = n(),
+      missing_margin = sum(is.na(margin)),
+      missing_state_margin = sum(is.na(state_margin)),
+      missing_population = sum(is.na(population)),
+      missing_race = sum(
+        is.na(race_black) |
+        is.na(race_hispanic) |
+        is.na(race_asian) |
+        is.na(race_american_indian) |
+        is.na(race_pacific_islander) |
+        is.na(race_mixed)
+      ),
+      missing_age = sum(
+        is.na(age_18_29) |
+        is.na(age_30_64) |
+        is.na(age_65_plus)
+      ),
+      missing_sex = sum(is.na(sex_female)),
+      missing_education = sum(
+        is.na(edu_high_school) |
+        is.na(edu_some_college) |
+        is.na(edu_bachelors_plus)
+      )
+    )
+  
+  # Transform statewide margin
+  test_data$state_margin_beta <-
+    (test_data$state_margin + 1) / 2
+  
+  test_data$state_margin_logit <-
+    qlogis(test_data$state_margin_beta)
+  
+  # Predict county margins
+  test_data$predicted_margin_beta <- predict(
+    model,
+    newdata = test_data,
+    type = "response"
+  )
+  
+  test_data$predicted_margin <-
+    2 * test_data$predicted_margin_beta - 1
+  
+  # Calculate errors
+  test_data <- test_data |>
+    mutate(
+      error = margin - predicted_margin,
+      abs_error = abs(error),
+      squared_error = error^2
+    )
+  
+  # Calculate performance metrics
+  metrics <- c(
+    MAE = mean(test_data$abs_error, na.rm = TRUE),
+    RMSE = sqrt(mean(test_data$squared_error, na.rm = TRUE)),
+    Correlation = cor(
+      test_data$margin,
+      test_data$predicted_margin,
+      use = "complete.obs"
+    )
+  )
+  
+  # Store prediction results
+  predictions <- test_data |>
+    select(
+      state_name,
+      county_name,
+      office,
+      year,
+      margin,
+      state_margin,
+      predicted_margin,
+      error,
+      abs_error
+    )
+  
+  # Return results
+  list(
+    model = model,
+    missing_data = missing_data,
+    predictions = predictions,
+    test_data = test_data,
+    metrics = metrics
+  )
+}
+```
+
+```{r validate full}
+validation <- validate_model(beta_edu_int)
+
+validation$metrics
+
+validation$missing_data
+
+head(
+  validation$test_data[, c(
+    "state_name",
+    "county_name",
+    "margin",
+    "state_margin",
+    "predicted_margin"
+  )]
+)
+```
+
+```{r simple baseline}
+beta_simple <- betareg(
+  margin_beta ~ state_margin_logit * office,
+  data = county_data
+)
+
+validation_base <- validate_model(beta_simple)
+
+validation_base$metrics
+```
+
+```{r}
+beta_pop <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population,
+  data = county_data
+)
+
+validation_pop <- validate_model(beta_pop)
+
+validation_pop$metrics
+```
+
+```{r}
+validation_race <- validate_model(beta_race)
+
+validation_race$metrics
+```
+
+```{r}
+validation_age <- validate_model(beta_age)
+
+validation_age$metrics
+```
+
+```{r}
+validation_sex <- validate_model(beta_sex)
+
+validation_sex$metrics
+```
+
+```{r}
+validation_edu <- validate_model(beta_edu)
+
+validation_edu$metrics
+```
+
+```{r}
+validation_income <- validate_model(beta_income)
+
+validation_income$metrics
+```
+
+```{r}
+validation_race_int <- validate_model(beta_race_int)
+
+validation_race_int$metrics
+```
+
+```{r}
+validation_age_int <- validate_model(beta_age_int)
+
+validation_age_int$metrics
+```
+
+```{r}
+validation_sex_int <- validate_model(beta_sex_int)
+
+validation_sex_int$metrics
+```
+
+```{r}
+validation_edu_int <- validate_model(beta_edu_int)
+
+validation_edu_int$metrics
+```
+
+```{r}
+rbind(
+  Baseline = validation_base$metrics,
+  Race_Interaction = validation_race_int$metrics,
+  Age_Interaction = validation_age_int$metrics,
+  Sex_Interaction = validation_sex_int$metrics,
+  Education_Interaction = validation_edu_int$metrics
+)
+```
+
+
+## Patterns in the data
+```{r}
+rbind(
+  Base = validation_base$metrics,
+  Demographics = validation_edu$metrics
+)
+
+ggplot(validation_edu$predictions,
+       aes(x = state_margin,
+           y = error)) +
+  geom_point(alpha = 0.15) +
+  geom_smooth(method = "loess", se = FALSE) +
+  geom_hline(yintercept = 0, linetype = 2)
+
+validation_edu$predictions |>
+  group_by(office) |>
+  summarise(
+    MAE = mean(abs_error, na.rm = TRUE),
+    RMSE = sqrt(mean(error^2, na.rm = TRUE)),
+    Correlation = cor(
+      margin,
+      predicted_margin,
+      use = "complete.obs"
+    ),
+    n = n()
+  )
+
+validation_edu$predictions |>
+  arrange(desc(abs_error)) |>
+  select(
+    year,
+    office,
+    state_name,
+    county_name,
+    margin,
+    state_margin,
+    predicted_margin,
+    error,
+    abs_error
+  ) |>
+  slice_head(n = 20)
+
+ggplot(
+  validation_edu$predictions,
+  aes(x = margin,
+      y = predicted_margin)
+) +
+  geom_point(alpha = 0.15) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = 2
+  ) +
+  coord_equal() +
+  labs(
+    x = "Actual county margin",
+    y = "Predicted county margin"
+  )
+```
+
+Retry with scales!
+
+```{r}
+z_score_train <- combine_results(data_list, transform = "z_score", years = c(2020, 2022))
+
+z_score_train$margin_beta <-
+  (z_score_train$margin + 1) / 2
+
+z_score_train$state_margin_beta <-
+  (z_score_train$state_margin + 1) / 2
+
+z_score_train$margin_logit <-
+  qlogis(z_score_train$margin_beta)
+
+z_score_train$state_margin_logit <-
+  qlogis(z_score_train$state_margin_beta)
+
+beta_edu <- betareg(
+  margin_beta ~
+    state_margin_logit * office +
+    population +
+    race_black +
+    race_hispanic +
+    race_asian +
+    race_american_indian +
+    race_pacific_islander +
+    race_mixed +
+    age_18_29 +
+    age_30_64 +
+    age_65_plus +
+    sex_female +
+    edu_high_school +
+    edu_some_college +
+    edu_bachelors_plus,
+  data = z_score_train
+)
+
+summary(beta_edu)
+
+validation_edu <- validate_model(beta_edu, transform = "z_score")
+
+validation_edu$predictions |>
+  group_by(office) |>
+  summarise(
+    MAE = mean(abs_error, na.rm = TRUE),
+    RMSE = sqrt(mean(error^2, na.rm = TRUE)),
+    Correlation = cor(
+      margin,
+      predicted_margin,
+      use = "complete.obs"
+    ),
+    n = n()
+  )
+
+validation_edu$predictions |>
+  arrange(desc(abs_error)) |>
+  select(
+    year,
+    office,
+    state_name,
+    county_name,
+    margin,
+    state_margin,
+    predicted_margin,
+    error,
+    abs_error
+  ) |>
+  slice_head(n = 20)
+
+ggplot(
+  validation_edu$predictions,
+  aes(x = margin,
+      y = predicted_margin)
+) +
+  geom_point(alpha = 0.15) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = 2
+  ) +
+  coord_equal() +
+  labs(
+    x = "Actual county margin",
+    y = "Predicted county margin"
+  )
+```

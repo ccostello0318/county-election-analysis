@@ -88,8 +88,14 @@ setup_data <- function(con) {
     group_by(STNAME, CTYNAME, FIPS) |>
     summarise(
       population = sum(COUNT),
-      .groups = "drop"
-    )
+      .groups = "drop") |>
+    rename(
+      state_name = STNAME,
+      county_name = CTYNAME,
+      fips = FIPS
+    ) |>
+    arrange(fips)
+    
     
   # ------------------------------------------
   # AGE
@@ -125,6 +131,16 @@ setup_data <- function(con) {
       age_18_29,
       age_30_64,
       age_65_plus
+<<<<<<< HEAD
+=======
+    ) |>
+    
+    # Rename columns
+    rename(
+      fips = FIPS,
+      state_name = STNAME,
+      county_name = CTYNAME
+>>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ) |>
     
     # Rename columns
@@ -179,8 +195,13 @@ setup_data <- function(con) {
     rename(
       fips = FIPS,
       state_name = STNAME,
+<<<<<<< HEAD
       county_name = CTYNAME,
     )
+=======
+      county_name = CTYNAME
+    ) |>
+>>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
   
   # Order by FIPS
     arrange(fips)
@@ -216,6 +237,16 @@ setup_data <- function(con) {
       CTYNAME,
       sex_male,
       sex_female
+<<<<<<< HEAD
+=======
+    ) |>
+    
+    # Rename columns
+    rename(
+      fips = FIPS,
+      state_name = STNAME,
+      county_name = CTYNAME
+>>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ) |>
     
     # Rename columns
@@ -278,10 +309,10 @@ setup_data <- function(con) {
     
     # rename education level columns
     rename(
-      less_than_hs = "Percent of adults who are not high school graduates, 2019-23",
-      high_school = "Percent of adults who are high school graduates (or equivalent), 2019-23",
-      some_college = "Percent of adults completing some college or associate degree, 2019-23",
-      bachelors_plus = "Percent of adults with a bachelor's degree or higher, 2019-23"
+      edu_less_than_hs = "Percent of adults who are not high school graduates, 2019-23",
+      edu_high_school = "Percent of adults who are high school graduates (or equivalent), 2019-23",
+      edu_some_college = "Percent of adults completing some college or associate degree, 2019-23",
+      edu_bachelors_plus = "Percent of adults with a bachelor's degree or higher, 2019-23"
     ) |>
     
     # reorder the columns
@@ -289,10 +320,17 @@ setup_data <- function(con) {
       fips,
       state_name,
       county_name,
+<<<<<<< HEAD
       less_than_hs,
       high_school,
       some_college,
       bachelors_plus
+=======
+      edu_less_than_hs,
+      edu_high_school,
+      edu_some_college,
+      edu_bachelors_plus
+>>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ) |>
     
   # Order by FIPS
@@ -334,7 +372,10 @@ setup_data <- function(con) {
   
   elections <- get_election_data(
     csv_urls  = c(
+<<<<<<< HEAD
       "https://raw.githubusercontent.com/MEDSL/2024-elections-official/refs/heads/main/2024-senate-county.csv",
+=======
+>>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
       "https://dataverse.harvard.edu/api/access/datafile/13730906"
     ),
     csv_files = c(
@@ -343,7 +384,12 @@ setup_data <- function(con) {
       "data/election_data/2020/2020_STATE_precinct_general.csv",
       "data/election_data/2022/2022_SENATE_precinct_general.csv",
       "data/election_data/2022/2022_STATE_precinct_general.csv",
+<<<<<<< HEAD
       "data/election_data/2024/2024_PRESIDENT_county_general.csv"
+=======
+      "data/election_data/2024/2024_PRESIDENT_county_general.csv",
+      "data/election_data/2024/2024_SENATE_precinct_general.csv"
+>>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ))
   
   result <- list(
@@ -537,8 +583,20 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
         total = rowSums(data[, party_cols], na.rm = TRUE),
         diff = REPUBLICAN - DEMOCRAT,
         margin = diff / total
-      ) |>
-      group_by(state) |>
+      )
+    
+    # Manual fix for fips 16077 in 2022 GOV election
+    
+    if (election_year == "2022" & office == "GOVERNOR") {
+      index <- which(data$county_fips == "16077")
+      
+      data$total[index] <- 1411 + 297 + 30 + 210 + 24 + 4
+      data$diff[index] <- 1411 - 297
+      data$margin[index] <- data$diff[index] / data$total[index]      
+    }
+  
+    
+    data <- data |> group_by(state) |>
       mutate(
         state_margin = sum(diff, na.rm = TRUE) / sum(total, na.rm = TRUE)
       ) |>
@@ -582,7 +640,7 @@ relative_percentile_by_state <- function(df) {
   # Percentile, but subtract 0.5 so that 0 corresponds to median
   # and + corresponds to larger than median and vice versa
   result <- df |>
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(
       across(
         cols,
@@ -601,7 +659,7 @@ relative_z_score_by_state <- function(df) {
   # Find the z-score of each demographic relative to the state
   # Might be better than percentile. Will track how extreme the point is as well.
   result <- df |>
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(
       across(
         cols,
@@ -619,7 +677,7 @@ centered_median_by_state <- function(df) {
   
   # Center raw data by median of the state
   result <- df |>
-    group_by(STNAME) |>
+    group_by(state_name) |>
     mutate(
       across(
         cols,
@@ -631,7 +689,7 @@ centered_median_by_state <- function(df) {
   return(result)  
 }
 
-combine_results <- function(data_list, years = c(2020:2024), transform = "none", presidential = TRUE, governor = TRUE, senate = TRUE) {
+combine_results <- function(data_list, transform = "none", years = c(2020:2023), offices = c("US PRESIDENT", "US SENATE", "GOVERNOR")) {
   # Transform data into percentile
   if (transform == "percentile") {
     for (i in 1:(length(data_list) -1 )) {
@@ -649,18 +707,60 @@ combine_results <- function(data_list, years = c(2020:2024), transform = "none",
     }   
   }
   
+  # Get election data
+  election_data <- data_list$election_data
+  
+  # Get election names
+  election_names <- names(election_data)
+  
+  # Extract year and office
+  election_years <- as.numeric(sub(" .*", "", election_names))
+  election_offices <- sub("^[0-9]+ ", "", election_names)
+  
+  # Keep elections matching both conditions
+  keep <- election_years %in% years &
+    election_offices %in% offices
+  
+  election_data <- election_data[keep]
+  
+  # Combine all selected elections into one data frame
+  election_data <- purrr::imap_dfr(election_data, function(x, election_name) {
+    
+    election_year <- as.numeric(sub(" .*", "", election_name))
+    election_office <- sub("^[0-9]+ ", "", election_name)
+    
+    x |>
+      mutate(
+        year = election_year,
+        office = election_office
+      )
+  }) |>
+    # Select necessary columns
+    select(
+      fips,
+      year,
+      office,
+      total,
+      diff,
+      margin,
+      state_margin,
+      relative_state_margin)
+    
+  
+  
+  
   # Initialize list
   results <- data_list[["population_data"]]
   
   # Join the remaining list
   for (i in 2:(length(data_list) - 1)) {
     results <- results |>
-      left_join(data_list[[i]][, -c(2, 3)], by = "FIPS")
+      left_join(data_list[[i]][, -c(2, 3)], by = "fips")
   }
   
-  # FOR TEMP USE ONLY! MAKE ACTUAL SOLUTION LATER!
+  # Join election data
   results <- results |>
-    left_join(data_list[[length(data_list)]]$pres_2020[, -c(2, 3)], by = "FIPS")
+    left_join(election_data, by = "fips")
     
   
   
