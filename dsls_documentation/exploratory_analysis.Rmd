@@ -1,0 +1,57 @@
+---
+title: "exploratory_analysis"
+output: html_document
+---
+
+## Checking assumptions
+
+We will first see whether or not the relationship between county margin vs. statewide margin is approximately linear.
+
+We will fit this simple model.
+
+```{r}
+lmodel <- lm(margin ~ state_margin, data = county_data)
+fit <- fitted(lmodel)
+res <- residuals(lmodel)
+
+summary(lmodel)
+```
+
+### Linear relationship
+
+```{r}
+county_data |> ggplot(aes(x = margin, y = state_margin)) +
+  geom_point() +
+  geom_smooth(method = "lm")
+```
+
+### Nonconstant Variance
+```{r}
+plot(fit, res,
+     xlab = "Fitted values",
+     ylab = "Residuals",
+     main = "Residuals vs Fitted")
+abline(h = 0, lty = 2)
+
+plot(fit, abs(res),
+     xlab = "Fitted values",
+     ylab = "|Residuals|",
+     main = "Absolute Residuals vs Fitted")
+
+plot(fit, res,
+     xlab = "Fitted values",
+     ylab = "Residuals")
+abline(h = 0, lty = 2)
+```
+
+### Normality of Residuals
+```{r}
+qqnorm(res,
+       main = "Normal Q-Q Plot")
+qqline(res)
+```
+
+### Independent Residuals
+They unfortunately are not. County results are likely to be correlated with one another due to national political environments. Perhaps each election can be separated when building the model.
+
+
