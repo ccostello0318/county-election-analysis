@@ -51,8 +51,9 @@ MIT Election Data and Science Lab, 2023, "U.S. Senate county-level results 2022"
 
 U.S. State Governor Elections (2024) Results by Precinct: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/DODOBJ
 
-U.S. Senate Elections (2024) Results by Precinct: https://github.com/MEDSL/2024-elections-official/blob/main/2024-senate-county.csv
-(https://raw.githubusercontent.com/MEDSL/2024-elections-official/refs/heads/main/2024-senate-county.csv)
+U.S. Senate Elections (2024) Results by Precinct:
+https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/ZCM3BN
+
 
 U.S. Census Data 2020: https://www2.census.gov/programs-surveys/popest/datasets/2020/modified-race-data/
 
