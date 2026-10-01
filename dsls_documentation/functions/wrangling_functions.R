@@ -374,15 +374,28 @@ format_pres_results <- function() {
     # Rename columns
     rename(state_name = state, fips = county_fips, votes = candidatevotes, total = totalvotes) |>
     
-    # Remove bad party names, mode == total, and statewide results
-    filter(fips != "NA", mode == "TOTAL", party != "") |>
+    # Remove bad party names and statewide results
+    filter(fips != "NA", party != "") |>
     
     # Make FIPS code 5 digits long
     mutate(fips = sprintf("%05d", fips)) |>
     
-    # Group by year and county, then get vote total
-    group_by(year, fips, state_name, county_name, party, total) |>
-    summarise(votes = sum(votes)) |>
+    # Group by year, county, and party
+    group_by(year, fips, state_name, county_name, party) |>
+    
+    # Use TOTAL if it exists, otherwise sum all other voting methods
+    summarise(
+      votes = if (any(mode == "TOTAL")) {
+        sum(votes[mode == "TOTAL"], na.rm = TRUE)
+      } else {
+        sum(votes[mode != "TOTAL"], na.rm = TRUE)
+      },
+      total = if (any(mode == "TOTAL")) {
+        first(total[mode == "TOTAL"])
+      } else {
+        sum(total[mode != "TOTAL"], na.rm = TRUE)
+      }
+    ) |>
     
     # Wide table with party columns
     pivot_wider(names_from = party, values_from = votes) |>
