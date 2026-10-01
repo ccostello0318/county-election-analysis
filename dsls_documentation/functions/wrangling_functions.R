@@ -465,6 +465,16 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
     data <- data |> filter(office %in% c("US SENATE", "GOVERNOR"))
     
     
+    # Fix 2022 Senate Data
+    data <- data |> mutate(
+      party_simplified = if_else(
+        party_detailed == "DEMOCRATIC",
+        "DEMOCRAT",
+        party_simplified
+      )
+    )
+    
+    
     # Get election year and office name
     
     # If column "year" exists, use it. Otherwise get from a "Date" column.
