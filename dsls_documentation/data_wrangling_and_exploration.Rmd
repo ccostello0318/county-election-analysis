@@ -29,7 +29,7 @@ This model may be useful for "nowcasting" the potential final outcome of an elec
 
 Data has been collected from the following sources:
 
-U.S. Presidential Election (2020 and 2024) Results by County: https://github.com/tonmcg/US_County_Level_Election_Results_08-24
+U.S. Presidential Election (2020 and 2024) Results by County: https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/VOQCHQ
 
 
 
