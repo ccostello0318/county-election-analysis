@@ -131,16 +131,6 @@ setup_data <- function(con) {
       age_18_29,
       age_30_64,
       age_65_plus
-<<<<<<< HEAD
-=======
-    ) |>
-    
-    # Rename columns
-    rename(
-      fips = FIPS,
-      state_name = STNAME,
-      county_name = CTYNAME
->>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ) |>
     
     # Rename columns
@@ -148,7 +138,7 @@ setup_data <- function(con) {
       fips = FIPS,
       state_name = STNAME,
       county_name = CTYNAME,
-    )
+    ) |>
     
   # Order by FIPS
     arrange(fips)
@@ -195,13 +185,8 @@ setup_data <- function(con) {
     rename(
       fips = FIPS,
       state_name = STNAME,
-<<<<<<< HEAD
-      county_name = CTYNAME,
-    )
-=======
       county_name = CTYNAME
     ) |>
->>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
   
   # Order by FIPS
     arrange(fips)
@@ -237,16 +222,6 @@ setup_data <- function(con) {
       CTYNAME,
       sex_male,
       sex_female
-<<<<<<< HEAD
-=======
-    ) |>
-    
-    # Rename columns
-    rename(
-      fips = FIPS,
-      state_name = STNAME,
-      county_name = CTYNAME
->>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ) |>
     
     # Rename columns
@@ -254,7 +229,7 @@ setup_data <- function(con) {
       fips = FIPS,
       state_name = STNAME,
       county_name = CTYNAME,
-    )
+    ) |>
     
     # Order by FIPS
     arrange(fips)
@@ -320,17 +295,10 @@ setup_data <- function(con) {
       fips,
       state_name,
       county_name,
-<<<<<<< HEAD
-      less_than_hs,
-      high_school,
-      some_college,
-      bachelors_plus
-=======
       edu_less_than_hs,
       edu_high_school,
       edu_some_college,
       edu_bachelors_plus
->>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ) |>
     
   # Order by FIPS
@@ -372,24 +340,14 @@ setup_data <- function(con) {
   
   elections <- get_election_data(
     csv_urls  = c(
-<<<<<<< HEAD
-      "https://raw.githubusercontent.com/MEDSL/2024-elections-official/refs/heads/main/2024-senate-county.csv",
-=======
->>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
       "https://dataverse.harvard.edu/api/access/datafile/13730906"
     ),
     csv_files = c(
-      "data/election_data/2020/2020_PRESIDENT_county_general.csv",
       "data/election_data/2020/2020_SENATE_precinct_general.csv",
       "data/election_data/2020/2020_STATE_precinct_general.csv",
       "data/election_data/2022/2022_SENATE_precinct_general.csv",
       "data/election_data/2022/2022_STATE_precinct_general.csv",
-<<<<<<< HEAD
-      "data/election_data/2024/2024_PRESIDENT_county_general.csv"
-=======
-      "data/election_data/2024/2024_PRESIDENT_county_general.csv",
       "data/election_data/2024/2024_SENATE_precinct_general.csv"
->>>>>>> 9680523dd401673efca2aa67616260cffb9437a0
     ))
   
   result <- list(
@@ -406,38 +364,51 @@ setup_data <- function(con) {
   return(result)
 }
 
-format_pres_results <- function(df) {
-  df <- df |>
-    # Ignore DC for Presidential Elections
-    filter(state_name != "District of Columbia") |>
-    
-    # Ensure FIPS code is 5 digits long
-    mutate(
-      county_fips = sprintf("%05d", county_fips),
-      office = "US PRESIDENT") |>
+format_pres_results <- function() {
+  pres_list <- list()
+  
+  pres_data <- read.csv("data/election_data/2000_2024_PRESIDENTAL_county_general.csv")
+  
+  pres_data <- pres_data |>
     
     # Rename columns
-    rename(
-      fips = county_fips,
-      total = total_votes,
-      margin = per_point_diff
-      ) |>
+    rename(state_name = state, fips = county_fips, votes = candidatevotes, total = totalvotes) |>
     
-    # Select appropriate columns in order
-    select(fips, state_name, county_name, office, total, diff, margin) |>
+    # Remove bad party names, mode == total, and statewide results
+    filter(fips != "NA", mode == "TOTAL", party != "") |>
+    
+    # Make FIPS code 5 digits long
+    mutate(fips = sprintf("%05d", fips)) |>
+    
+    # Group by year and county, then get vote total
+    group_by(year, fips, state_name, county_name, party, total) |>
+    summarise(votes = sum(votes)) |>
+    
+    # Wide table with party columns
+    pivot_wider(names_from = party, values_from = votes) |>
+    
+    # Add a difference column
+    mutate(diff = REPUBLICAN - DEMOCRAT) |>
+    
+    # Add a margin column
+    mutate(margin = diff / total) |>
     
     # Get state margin
-    group_by(state_name) |>
-    mutate(state_margin = sum(diff) / sum(total)) |>
-    ungroup() |>
-    
-    # Get relative margin for each county (relative to its state)
-    mutate(relative_state_margin = margin - state_margin) |>
-    
-    # Arrange by fips
-    arrange(fips)
+    group_by(year, state_name) |>
+    mutate(state_margin = sum(diff, na.rm = TRUE) / sum(total, na.rm = TRUE)) |>
+    ungroup()
   
-  return(df)
+  
+  # Split into years
+  
+  for (e_year in c(2016, 2020, 2024)) {
+    name <- paste(e_year, "US PRESIDENT")
+    
+    pres_list[[name]] <- pres_data |> filter(year == e_year) |>
+      select(fips, state_name, county_name, total, diff, margin, state_margin)
+  }
+  
+  return(pres_list)
 }
 
 download_data <- function(url) {
@@ -479,29 +450,6 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
     } else {
       data <- read.csv(source$value)
     }
-    
-    # If the office col doesn't exist, it's Presidential
-    if (!("office" %in% colnames(data))) {
-      # Use Presidential election formatting
-      office <- "US PRESIDENT"
-      
-      # Get the year from the file directory directly
-      year <- source |> substr(20, 23)
-        
-      # Bug: year will be a vector with empty string in first index
-      # Use second index I guess
-      election_name <- paste(year[2], office)
-      
-      #print(year)
-      #print(office)
-      
-      #print(election_name)
-      
-      election_result[[election_name]] <- format_pres_results(data)
-      
-      next
-    }
-    
     
     # fix formatting issue
     
@@ -626,11 +574,58 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
     
     
     election_result[[election_name]] <- data
-    
   }
   
+  pres_results <- format_pres_results()
   
-  return(election_result)
+  # Combine election results
+  election_data <- c(
+    election_result,
+    pres_results
+    )
+  
+  # Add previous presidential election margin
+  election_names <- names(election_data)
+  
+  election_data <- lapply(
+    election_names,
+    function(election_name) {
+      
+      data <- election_data[[election_name]]
+      
+      current_year <- as.numeric(
+        strsplit(election_name, " ")[[1]][1]
+      )
+      
+      previous_years <- c(2016, 2020, 2024)
+      previous_years <- previous_years[previous_years < current_year]
+      
+      if (length(previous_years) == 0) {
+        data$previous_presidential_margin <- NA_real_
+        return(data)
+      }
+      
+      previous_year <- max(previous_years)
+      
+      previous_presidential <- election_data[[
+        paste(previous_year, "US PRESIDENT")
+      ]]
+      
+      data |>
+        left_join(
+          previous_presidential |>
+            select(
+              fips,
+              previous_presidential_margin = margin
+            ),
+          by = "fips"
+        )
+    }
+  )
+  
+  names(election_data) <- election_names
+  
+  return(election_data)
 }
 
 relative_percentile_by_state <- function(df) {
