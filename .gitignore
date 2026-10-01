@@ -3,3 +3,4 @@
 .RData
 .Ruserdata
 *.db
+data_list_file_cache.rds
