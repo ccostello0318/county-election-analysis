@@ -544,7 +544,7 @@ AIC(
 ```
 
 ```{r model function (to be moved)}
-validate_model <- function(model, transform = "median") {
+validate_model <- function(model, transform = "none") {
   
   # Create testing data
   test_data <- combine_results(
