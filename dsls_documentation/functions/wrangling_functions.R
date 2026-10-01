@@ -441,7 +441,7 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
   sources <- c(
     lapply(csv_files, function(x) list(type = "file", value = x)),
     lapply(csv_urls, function(x) list(type = "url", value = x))
-  )
+  ) 
   
   for (source in sources) {
     print(source)
