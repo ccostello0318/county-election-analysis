@@ -1,3 +1,89 @@
+---
+title: "data_wrangling_and_exploration"
+author: "Christopher Costello"
+date: "2026-09-14"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
+```
+
+
+## Read CACHE'd data list
+```{r}
+data_list <- readRDS("data_list_file_cache.rds")
+
+test_data <- combine_results(data_list, transform = "none", years = c(2020:2023))|> filter(
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii")))
+```
+
+
+## Relationship between previous Presidential Election and next election
+```{r}
+data_list$election_data$`2020 US PRESIDENT` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2020 US Presidental Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2020 US SENATE` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2020 US Senate Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2020 GOVERNOR` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2020 Governor Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2022 US SENATE` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2022 US Senate Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2022 GOVERNOR` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2022 Governor Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2024 US PRESIDENT` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2024 US Presidental Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2024 US SENATE` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2024 US Senate Previous Presidential County Margin vs. County Margin")
+
+data_list$election_data$`2024 GOVERNOR` |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2024 Governor Previous Presidential County Margin vs. County Margin")
+```
+We notice that there are often many results that align with a 1:1 relationship. However, some races do not. This may have to do with the overall state margin changing between races.
+
+For example the state of Vermont voted in favor of Democrats by ~26.41 points, but in 2022 Vermont reelected its Republican Governor by a margin of ~47.02. Visualized:
+
+```{r, echo = FALSE}
+data_list$election_data$`2022 GOVERNOR` |> filter(state_name == "VERMONT") |>
+  ggplot(aes(x = previous_presidential_margin, y = margin)) +
+  geom_point(size = 1) +
+  geom_abline(slope = 1) +
+  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(title = "2022 Vermont Gubernatorial Previous Presidential County Margin vs. County Margin")
+```
+
+
 ## 1. Verify response and predictor
 
 ```{r}
