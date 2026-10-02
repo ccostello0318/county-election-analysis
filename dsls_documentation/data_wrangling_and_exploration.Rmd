@@ -75,7 +75,7 @@ We can see that we have some `NA` values. Let's find the counties which are `NA`
 
 
 ```{r data cleaning 1}
-county_data[which(is.na(county_data$less_than_hs)), ] |> select(fips, state_name, county_name)
+county_data[which(is.na(county_data$edu_less_than_hs)), ] |> select(fips, state_name, county_name)
 
 county_data[which(is.na(county_data$median_household_income)), ] |> select(fips, state_name, county_name)
 
@@ -91,4 +91,6 @@ https://www.livevoterturnout.com/ENR/idaho/124/77/en/Index_124.html?v=2022112510
 county_data <- county_data |> filter(
   !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
+
+summary(county_data)
 ```

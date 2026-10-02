@@ -505,14 +505,26 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       names(data)[names(data) == "candidatevotes"] <- "votes"
     }
     
+    # Get office name
     office <- data$office[1]
+    
+    # For table name
     election_name <- paste(election_year, office)
     
     
     
     data <- data |>
-      # Only want result totals
-      filter(mode == "TOTAL") |>
+      
+      # Use result totals when TOTAL exists, otherwise use all other modes
+      group_by(year, county_fips) |>
+      filter(
+        if (any(mode == "TOTAL")) {
+          mode == "TOTAL"
+        } else {
+          mode != "TOTAL"
+        }
+      ) |>
+      ungroup() |>
       
       # Only want data for counties
       filter(!is.na(county_fips)) |>
@@ -566,7 +578,40 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       data$margin[index] <- data$diff[index] / data$total[index]      
     }
   
+    # Manual fix for fips 18017	(Cass), 18027	(Daviess), 18105 (Monroe), and 18143 (Scott) in Indiana for 2022 Senate
+    # SOURCE: WIKIPEDIA (sorry)
     
+    if (election_year == "2022" & office == "US SENATE") {
+      # CASS COUNTY
+      index <- which(data$county_fips == "18017")
+      
+      data$total[index] <- 8588
+      data$diff[index] <- 6250 - 2081
+      data$margin[index] <- data$diff[index] / data$total[index]
+      
+      # DAVIESS COUNTY
+      index <- which(data$county_fips == "18027")
+      
+      data$total[index] <- 6987
+      data$diff[index] <- 5754 - 1059
+      data$margin[index] <- data$diff[index] / data$total[index]
+      
+      # MONROE COUNTY
+      index <- which(data$county_fips == "18105")
+      
+      data$total[index] <- 40236
+      data$diff[index] <- 14286 - 24777
+      data$margin[index] <- data$diff[index] / data$total[index]
+      
+      # SCOTT COUNTY
+      index <- which(data$county_fips == "18143")
+      
+      data$total[index] <- 6832
+      data$diff[index] <- 4782 - 1864
+      data$margin[index] <- data$diff[index] / data$total[index]
+    }
+    
+        
     data <- data |> group_by(state) |>
       mutate(
         state_margin = sum(diff, na.rm = TRUE) / sum(total, na.rm = TRUE)
@@ -762,7 +807,7 @@ combine_results <- function(data_list, transform = "none", years = c(2020:2023),
       diff,
       margin,
       state_margin,
-      relative_state_margin)
+      previous_presidential_margin)
     
   
   
