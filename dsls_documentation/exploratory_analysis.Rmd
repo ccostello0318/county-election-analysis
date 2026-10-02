@@ -10,6 +10,10 @@ knitr::opts_chunk$set(echo = TRUE)
 knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
 ```
 
+```{r load functions}
+source("dsls_documentation/functions/wrangling_functions.R")
+source("dsls_documentation/functions/linear_model_tester.R")
+```
 
 ## Read CACHE'd data list
 ```{r}
@@ -81,6 +85,39 @@ data_list$election_data$`2022 GOVERNOR` |> filter(state_name == "VERMONT") |>
   geom_abline(slope = 1) +
   coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
   labs(title = "2022 Vermont Gubernatorial Previous Presidential County Margin vs. County Margin")
+```
+
+```{r simple model}
+train_model(margin ~ state_margin + previous_presidential_margin, data = test_data)
+```
+There is a clear relationship between the fitted values and residuals (non constant variance) and the residuals are not normally distributed.
+
+Does looking at an interaction with state margin and previous margin help?
+
+```{r office model}
+train_model(margin ~ state_margin * previous_presidential_margin, data = test_data)
+```
+While not solved, we can see some improvement in the skewness of the residuals.
+
+Let's try adding all demographics into the model
+
+```{r demographics}
+full_model <- train_model(margin ~ state_margin * previous_presidential_margin +
+            log(population) +
+            age_18_29 + age_30_64 + age_65_plus +
+            race_black + race_hispanic + race_asian + race_american_indian + race_pacific_islander +
+            sex_female +
+            edu_high_school + edu_some_college + edu_bachelors_plus +
+            median_household_income, data = test_data)
+
+summary(full_model$model)
+full_model$mean_res
+full_model$sd_res
+full_model$skew_res
+
+AIC(full_model$model)
+
+anova(full_model$model, simple_lmodel)
 ```
 
 
