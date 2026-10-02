@@ -367,7 +367,7 @@ setup_data <- function(con) {
 format_pres_results <- function() {
   pres_list <- list()
   
-  pres_data <- read.csv("data/election_data/2000_2024_PRESIDENTAL_county_general.csv")
+  pres_data <- read.csv("data/election_data/2000_2024_PRESIDENTIAL_county_general.csv")
   
   pres_data <- pres_data |>
     
