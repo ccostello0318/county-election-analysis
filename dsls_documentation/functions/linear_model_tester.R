@@ -12,7 +12,7 @@ train_model <- function(formula, data) {
   qqline(res)
   
   return(list(
-    lmodel,
+    model = lmodel,
     mean_res = mean(res),
     sd_res = sd(res),
     skew_res = e1071::skewness(res)
