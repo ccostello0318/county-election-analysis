@@ -106,6 +106,10 @@ plot_ly(
   mode = "markers",
   size = 0.1
 )
+
+test_data |> select(
+  state_margin, previous_presidential_margin
+  ) |> cor()
 ```
 
 While the interaction model does increase the $R^2$ and does well under Analysis of Variance (ANOVA), I am not convinced that adding it into my model would be helpful. The overall 3d scatter plot seems to suggest that the relationship is overall linear, with sets of outlier points that do not conform to this. For now I will proceed with only the simple model.
@@ -118,13 +122,8 @@ simple_model$mean_res
 simple_model$sd_res
 simple_model$skew_res
 ```
-There is a clear relationship between the fitted values and residuals (non constant variance) and the residuals are not normally distributed.
+There is some relationship between the fitted values and residuals, but not too dramatic. The residuals are not normally distributed and has heavy tails.
 
-Does looking at an interaction with state margin and previous margin help?
-
-```{r office model}
-train_model(margin ~ state_margin * previous_presidential_margin, data = test_data)
-```
 While not solved, we can see some improvement in the skewness of the residuals.
 
 Let's try adding all demographics into the model
@@ -147,3 +146,4 @@ AIC(full_model$model)
 
 anova(full_model$model, simple_model$model)
 ```
+
