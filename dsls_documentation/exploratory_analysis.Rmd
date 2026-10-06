@@ -95,7 +95,7 @@ summary(interaction_model)
 
 anova(interaction_model, simple_model)
 
-grid$pred <- predict(testmodel, newdata = grid)
+grid$pred <- predict(interaction_model, newdata = grid)
 
 plot_ly(
   data = grid,
