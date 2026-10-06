@@ -383,7 +383,7 @@ format_pres_results <- function() {
     # Group by year, county, and party
     group_by(year, fips, state_name, county_name, party) |>
     
-    # Use TOTAL if it exists, otherwise sum all other voting methods
+    # Use TOTAL if it exists, otherwise choose one total from a voting method
     summarise(
       votes = if (any(mode == "TOTAL")) {
         sum(votes[mode == "TOTAL"], na.rm = TRUE)
@@ -393,7 +393,7 @@ format_pres_results <- function() {
       total = if (any(mode == "TOTAL")) {
         first(total[mode == "TOTAL"])
       } else {
-        sum(total[mode != "TOTAL"], na.rm = TRUE)
+        first(total[mode != "TOTAL"])
       }
     ) |>
     

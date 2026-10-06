@@ -19,7 +19,22 @@ train_model <- function(formula, data) {
   ))  
 }
 
-validate_model <- function(model, transform = "none", test = test_data) {
+validate_model <- function(model, transform = "none") {
+  
+  # Create testing data
+  test_data <- combine_results(
+    data_list,
+    transform = transform,
+    years = 2024
+  ) |>
+    filter(
+      !(state_name %in% c(
+        "Alaska",
+        "District of Columbia",
+        "Connecticut",
+        "Hawaii"
+      ))
+    )
   
   # Check missing data
   missing_data <- test_data |>
@@ -56,7 +71,6 @@ validate_model <- function(model, transform = "none", test = test_data) {
     newdata = test_data,
     type = "response"
   )
-
   
   # Calculate errors
   test_data <- test_data |>
