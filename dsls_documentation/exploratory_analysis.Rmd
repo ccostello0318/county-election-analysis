@@ -19,8 +19,13 @@ source("dsls_documentation/functions/linear_model_tester.R")
 ```{r}
 data_list <- readRDS("data_list_file_cache.rds")
 
-test_data <- combine_results(data_list, transform = "none", years = c(2020:2023))|> filter(
-  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii")))
+test_data <- combine_results(
+  data_list,
+  transform = "none",
+  years = c(2020:2023)
+)|> filter(
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+)
 ```
 
 
