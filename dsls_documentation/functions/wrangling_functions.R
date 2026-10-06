@@ -474,19 +474,40 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       )
     )
     
+    
+    # NM data does not give party, but we know the candidates.
+    candidate_party <- c(
+      "MICHELLE LUJAN GRISHAM" = "DEMOCRAT",
+      "KAREN EVETTE BEDONIE" = "OTHER",
+      "MARK V RONCHETTI" = "REPUBLICAN"
+    )    
+
     # Only look at US SENATE and GOVERNOR races
     data <- data |> filter(office %in% c("US SENATE", "GOVERNOR"))
     
     
     # Fix 2022 Senate Data
+    
+
+    
     data <- data |> mutate(
       party_simplified = if_else(
         party_detailed == "DEMOCRATIC",
         "DEMOCRAT",
         party_simplified
       )
+    ) |>
+    # For NM
+    mutate(
+      party_simplified = if_else(
+        state == "NEW MEXICO" &
+          office == "GOVERNOR" &
+          year == 2022 &
+          (is.na(party_simplified) | party_simplified == ""),
+        candidate_party[candidate],
+        party_simplified
+      )
     )
-    
     
     # Get election year and office name
     
