@@ -35,7 +35,7 @@ test_data <- combine_results(
 test_data |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
   geom_point(size = 1) +
   geom_abline(slope = 1) +
-  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  coord_cartesian(xlim = c(-100, 100), ylim = c(-100, 100)) +
   labs(title = "2020-2022 U.S. Election: Previous Presidential County Margin vs. County Margin")
 
 cor(test_data$previous_presidential_margin, test_data$margin)
@@ -59,7 +59,7 @@ Of course, just knowing the previous presidential margin is not enough to unders
 test_data |> ggplot(aes(x = state_margin, y = margin)) +
   geom_point(size = 1) +
   geom_abline(slope = 1) +
-  coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  coord_cartesian(xlim = c(-100, 100), ylim = c(-100, 100)) +
   labs(title = "2020-2022 U.S. Election: State Margin vs. County Margin")
 
 cor(test_data$state_margin, test_data$margin)
