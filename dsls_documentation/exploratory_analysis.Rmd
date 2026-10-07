@@ -24,7 +24,7 @@ test_data <- combine_results(
   transform = "none",
   years = c(2020:2023)
 )|> filter(
-  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
 )
 ```
 
@@ -64,6 +64,16 @@ test_data |> ggplot(aes(x = state_margin, y = margin)) +
 cor(test_data$state_margin, test_data$margin)
 ```
 While the relationship may be weaker, we do notice some positive correlation between state margin and county margin. We hypothesize that most of the variation could be explained by a county's demographics and previous electoral history.
+
+However, the difference between county margin and state margin (relative county margin) is not symmetric.
+
+```{r symmetric}
+test_data |> ggplot(aes(x = margin - state_margin)) +
+  geom_histogram() +
+  labs(title = "2020-2022 U.S. Election: County Margin - State Margin")
+```
+
+This implies that counties tend to be more Republican leaning compared to the state as a whole. This may be related to the large number of rural counties (which tend to vote more Republican.)
 
 ```{r}
 library(plotly)
