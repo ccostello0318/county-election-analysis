@@ -21,6 +21,7 @@ data_list <- readRDS("data_list_file_cache.rds")
 
 test_data <- combine_results(
   data_list,
+  use_percent_for_elections = TRUE,
   transform = "none",
   years = c(2020:2023)
 )|> filter(
@@ -145,7 +146,7 @@ How about looking at previous statewide presidential margin?
 
 ```{r previous presidential state margin}
 test_data |> ggplot(
-  aes(x = log((state_margin + 1) / (previous_statewide_presidential_margin + 1)),
+  aes(x = state_margin - previous_statewide_presidential_margin,
       y = margin)) +
   geom_point()
 ```
@@ -155,10 +156,9 @@ Let's look at a tentetive model that accounts for previous electoral history of 
 ```{r}
 tentative_model <- lm(margin ~ 
                       previous_presidential_margin +
-                      I(log(((state_margin + 1) / (previous_statewide_presidential_margin + 1)))),
+                      I(state_margin - previous_statewide_presidential_margin),
                       data = test_data
                       )
-
 summary(tentative_model)
 ```
 

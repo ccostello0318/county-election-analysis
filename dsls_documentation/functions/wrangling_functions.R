@@ -774,7 +774,12 @@ centered_median_by_state <- function(df) {
   return(result)  
 }
 
-combine_results <- function(data_list, transform = "none", years = c(2020:2023), offices = c("US PRESIDENT", "US SENATE", "GOVERNOR")) {
+combine_results <- function(data_list,
+                            use_percent_for_elections = TRUE,
+                            transform = "none",
+                            years = c(2020:2023),
+                            offices = c("US PRESIDENT", "US SENATE", "GOVERNOR")
+                            ) {
   # Transform data into percentile
   if (transform == "percentile") {
     for (i in 1:(length(data_list) -1 )) {
@@ -848,6 +853,15 @@ combine_results <- function(data_list, transform = "none", years = c(2020:2023),
   results <- results |>
     left_join(election_data, by = "fips")
     
+  
+  if (use_percent_for_elections == TRUE) {
+    results <- results |> mutate(
+      margin = margin * 100,
+      state_margin = state_margin * 100,
+      previous_presidential_margin = previous_presidential_margin * 100,
+      previous_statewide_presidential_margin = previous_statewide_presidential_margin * 100
+    )
+  }
   
   
   return(results)
