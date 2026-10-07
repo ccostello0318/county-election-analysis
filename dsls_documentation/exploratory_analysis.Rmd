@@ -141,6 +141,28 @@ There is some relationship between the fitted values and residuals, but not too 
 
 While not solved, we can see some improvement in the skewness of the residuals.
 
+How about looking at previous statewide presidential margin?
+
+```{r previous presidential state margin}
+test_data |> ggplot(
+  aes(x = log((state_margin + 1) / (previous_statewide_presidential_margin + 1)),
+      y = margin)) +
+  geom_point()
+```
+
+Let's look at a tentetive model that accounts for previous electoral history of the county and the relative change in the state's margin.
+
+```{r}
+tentative_model <- lm(margin ~ 
+                      previous_presidential_margin +
+                      I(log(((state_margin + 1) / (previous_statewide_presidential_margin + 1)))),
+                      data = test_data
+                      )
+
+summary(tentative_model)
+```
+
+
 Let's try adding all demographics into the model
 
 ```{r race}
