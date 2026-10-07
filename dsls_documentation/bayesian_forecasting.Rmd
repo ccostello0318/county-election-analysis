@@ -64,6 +64,15 @@ test_data <- combine_results(
 )|> filter(
   !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
 )
+
+train_data <- combine_results(
+  data_list,
+  use_percent_for_elections = TRUE,
+  transform = "none",
+  years = 2024
+)|> filter(
+  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
+)
 ```
 
 Let
@@ -135,3 +144,33 @@ This passes our diagnostic checks
 - Autocorrelation is not high for any parameter
 - Samples are not "sticky" (hence, iteration plot explores many possibilites)
 
+Let's now take the posterior draws
+
+```{r posterior draws}
+historical_draws <- as.mcmc(fit)
+
+alpha_draws <- historical_draws[, "alpha"]
+beta_draws <- historical_draws[, "beta"]
+gamma_draws <- historical_draws[, "gamma"]
+sigma_draws <- historical_draws[, "sigma"]
+```
+
+Let's start by predicting an individual election: Pennsylvania's 2024 Presidential Election
+
+Polls estimated the state would vote approximately +0.2\% Republican. Most polls features a margin of error of about 3\%. We will naively set this as our prior for state margin.
+
+```{r priors and test data}
+penn_prior_mean <- 0.2
+penn_prior_sd <- 1.5
+
+penn_test_data <- test_data |>
+  filter(state_name == "Pennsylvania", office == "US PRESIDENT") |>
+  select(state_name,
+         county_name,
+         fips,
+         margin,
+         state_margin,
+         previous_presidential_margin,
+         previous_statewide_presidential_margin
+        )
+```
