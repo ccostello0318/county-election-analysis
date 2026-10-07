@@ -24,7 +24,7 @@ test_data <- combine_results(
   transform = "none",
   years = c(2020:2023)
 )|> filter(
-  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 ```
 
@@ -142,6 +142,26 @@ There is some relationship between the fitted values and residuals, but not too 
 While not solved, we can see some improvement in the skewness of the residuals.
 
 Let's try adding all demographics into the model
+
+```{r race}
+plot_ly(
+  data = test_data,
+  x = ~race_black,
+  y = ~state_margin,
+  z = ~margin,
+  type = "scatter3d",
+  mode = "markers",
+  size = 1,
+  text = ~paste(
+    "State:", state_name, "<br>",
+    "County:", county_name, "<br>",
+    "Year:", year, "<br>",
+    "Office:", office, "<br>"
+  ),
+  hoverinfo = "text"
+)
+```
+
 
 ```{r demographics}
 full_model <- train_model(margin ~ state_margin + previous_presidential_margin +

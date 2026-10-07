@@ -705,7 +705,8 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
           previous_presidential |>
             select(
               fips,
-              previous_presidential_margin = margin
+              previous_presidential_margin = margin,
+              previous_statewide_presidential_margin = state_margin
             ),
           by = "fips"
         )
@@ -828,7 +829,8 @@ combine_results <- function(data_list, transform = "none", years = c(2020:2023),
       diff,
       margin,
       state_margin,
-      previous_presidential_margin)
+      previous_presidential_margin,
+      previous_statewide_presidential_margin)
     
   
   
