@@ -103,7 +103,8 @@ validate_model <- function(model, transform = "none") {
       predicted_margin,
       error,
       abs_error
-    )
+    ) |>
+    arrange(desc(abs_error))
   
   # Return results
   list(
