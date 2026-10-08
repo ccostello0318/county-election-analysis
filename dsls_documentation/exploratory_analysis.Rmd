@@ -164,9 +164,15 @@ tentative_model <- trained_model$model
 
 summary(tentative_model)
 
+res <- residuals(tentative_model)
+scale_res <- scale(res)
 
+ggplot(data.frame(res = res)) +
+  geom_histogram(aes(x = res, y = after_stat(count / sum(count)))) +
+  stat_function(fun = dnorm, args = list(mean = 0, sd = sd(res)), color = "blue")
 ```
 
+The residuals seem to be extremely thin tailed. Residuals may need to be distributed using a symmetric thin tailed distribution
 
 Let's try adding all demographics into the model
 
