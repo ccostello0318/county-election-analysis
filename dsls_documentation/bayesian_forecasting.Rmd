@@ -90,7 +90,7 @@ model_string <- "
     
     gamma ~ dnorm(0, 1)
     
-    sigma ~ dgamma(0.001, 0.001)
+    sigma ~ dgamma(0.1, 001)
     tau <- pow(sigma, -2)
     
     # ---------------------
@@ -99,7 +99,7 @@ model_string <- "
     
     for (i in 1:N) {
     
-      margin[i] ~ dnorm(mu[i], tau)
+      margin[i] ~ dt(mu[i], tau, 1) # Cauchy is special case of student-t
       
       mu[i] <- alpha + 
                beta * previous_margin[i] +
