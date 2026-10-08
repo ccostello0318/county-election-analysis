@@ -154,12 +154,17 @@ test_data |> ggplot(
 Let's look at a tentetive model that accounts for previous electoral history of the county and the relative change in the state's margin.
 
 ```{r}
-tentative_model <- lm(margin ~ 
+trained_model <- train_model(margin ~ 
                       previous_presidential_margin +
                       I(state_margin - previous_statewide_presidential_margin),
                       data = test_data
                       )
+
+tentative_model <- trained_model$model
+
 summary(tentative_model)
+
+
 ```
 
 
