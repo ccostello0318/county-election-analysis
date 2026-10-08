@@ -167,12 +167,14 @@ summary(tentative_model)
 res <- residuals(tentative_model)
 scale_res <- scale(res)
 
-ggplot(data.frame(res = res)) +
+ggplot(data.frame(res = scale_res)) +
   geom_histogram(aes(x = res, y = after_stat(count / sum(count)))) +
-  stat_function(fun = dnorm, args = list(mean = 0, sd = sd(res)), color = "blue")
+  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
+  stat_function(fun = dcauchy, args = list(location = 0, scale = 1.2), color = "red") +
+  stat_function(fun = dt, args = list(df = 0.5), color = "green")
 ```
 
-The residuals seem to be extremely thin tailed. Residuals may need to be distributed using a symmetric thin tailed distribution
+The residuals seem to be heavy tailed. Residuals may need to be distributed using a symmetric heavy tailed distribution
 
 Let's try adding all demographics into the model
 
