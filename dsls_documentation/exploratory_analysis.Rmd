@@ -197,6 +197,27 @@ plot_ly(
 )
 ```
 
+```{r}
+test_data |> mutate(
+  state_wide_change = state_margin - previous_statewide_presidential_margin,
+  county_wide_change = margin - previous_presidential_margin
+  ) |> 
+  select(
+    state_name, 
+    state_wide_change, 
+    county_wide_change, 
+    population, 
+    office
+    ) |> 
+  ggplot(aes(
+      x = county_wide_change, 
+      y = state_wide_change)
+    ) +
+    geom_point() + 
+    facet_wrap(~office, scales = "fixed") +
+    geom_smooth(method = "lm")
+```
+
 
 ```{r demographics}
 full_model <- train_model(margin ~ state_margin + previous_presidential_margin +
