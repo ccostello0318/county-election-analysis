@@ -147,15 +147,28 @@ How about looking at previous statewide presidential margin?
 ```{r previous presidential state margin}
 test_data |> ggplot(
   aes(x = state_margin - previous_statewide_presidential_margin,
-      y = margin)) +
-  geom_point()
+      y = margin - previous_presidential_margin)) +
+  geom_point() +
+  geom_abline(a = 0, b = 1)
 ```
+Which counties swung in the opposite direction of their state?
+
+```{r statewide v. county swing}
+test_data |> mutate(
+  delta_margin = margin - previous_presidential_margin,
+  delta_state_margin = state_margin - previous_statewide_presidential_margin
+) |> filter(
+  (delta_margin < 0 & delta_state_margin > 0) |
+  (delta_margin > 0 & delta_state_margin < 0)
+) |>
+  select(state_name, county_name) |> unique()
+```
+
 
 Let's look at a tentetive model that accounts for previous electoral history of the county and the relative change in the state's margin.
 
 ```{r}
-trained_model <- train_model(margin ~ 
-                      previous_presidential_margin +
+trained_model <- train_model(I(margin - previous_presidential_margin) ~ 
                       I(state_margin - previous_statewide_presidential_margin),
                       data = test_data
                       )
