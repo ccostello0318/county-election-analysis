@@ -30,13 +30,14 @@ We have a validated model for predicting a county's electoral margin. Recall tha
 
 Within a given state, for county $i$
 $$
-(1.1) \hspace{0.1in} M_i = \alpha + P_i \beta + (S - P_S)\gamma + \epsilon_i
+(1.1) \hspace{0.1in} M_i = \alpha + P_i \beta + (S - P_S)\gamma + X_i\hat\delta + \epsilon_i
 $$
 
 - $M_{i} = \text{county margin}$, \par
 - $S = \text{state margin}$, \par
 - $P_i = \text{county's previous presidential margin}$, \par
 - $P_S = \text{state's previous presidential margin}$.
+- $X_i = \text{the county's demographic data}$.
 
 
 We will use this model as a sampling method to implement statewide predictions given complete countywide margin.
@@ -44,10 +45,10 @@ We will use this model as a sampling method to implement statewide predictions g
 We will use Bayesian Linear Regression. We will reformat equation (1.1) as
 
 $$
-M_i \sim \text{Normal}(\mu_i, \sigma^2), \hspace{0.1in} \text{where } \hspace{0.1in} \mu_i = \alpha + P_i\beta + (S - P_S)\gamma
+M_i \sim \text{Normal}(\mu_i, \sigma^2), \hspace{0.1in} \text{where } \hspace{0.1in} \mu_i = \alpha + P_i\beta + (S - P_S)\gamma + X_i\hat\delta
 $$
 
-With our parameters being $\alpha, \beta, \gamma$ and $\sigma$. $S$ is treated as unknown.
+With our parameters being $\alpha, \beta, \gamma, \hat\delta,$ and $\sigma$. $S$ is treated as unknown.
 
 Our first step will be to fit a historical model using an Markov Chain Monte Carlo (MCMC) methods. This historical model will train on the previous four years of elections corresponding to U.S. President, U.S. Senate, and Governor. In particular, we will train our model on 2020-2023 electoral data.
 
@@ -62,7 +63,7 @@ test_data <- combine_results(
   transform = "none",
   years = c(2020:2023)
 )|> filter(
-  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 
 train_data <- combine_results(
@@ -99,7 +100,7 @@ model_string <- "
     
     for (i in 1:N) {
     
-      margin[i] ~ dt(mu[i], tau, 1) # Cauchy is special case of student-t
+      margin[i] ~ dnorm(mu[i], tau)
       
       mu[i] <- alpha + 
                beta * previous_margin[i] +
@@ -174,3 +175,24 @@ penn_test_data <- test_data |>
          previous_statewide_presidential_margin
         )
 ```
+
+For each state election contest, we will set some parameter point estimate for the county margin model (trained using historical data.) Then we will have the following prior for each state election
+
+$$
+S \sim \text{Normal}(\mu_p, \tau_p^2)
+$$
+Where $\mu_p$ is some initial expectation for election result, with a large $\tau_p^2$. This is our weakly informative prior.
+
+Then, note that sampling method is
+$$
+M_i \sim \text{Normal}(\mu_i, \sigma^2), \hspace{0.1in} \text{where } \hspace{0.1in} \mu_i = \alpha + P_i\beta + (S - P_S)\gamma + X_i\hat\delta
+$$
+We can simplify the above equation by combining all parameters that will remain the same, hence
+$$
+\mu_i = a_i+S\gamma \hspace{0.1in} \text{where } \hspace{0.1in} a_i = \alpha + P\beta - P_S \gamma + X_i \hat\delta
+$$
+The Normal-Normal posterior can be derived as
+$$
+S | M_1,\dots, M_j \sim \text{Normal}(\mu_{post}, \tau^2) \hspace{0.1in} \text{where } \hspace{0.1in} \mu_{post} = \tau^2 \left[\frac{\mu_p}{\tau_p^2} + \frac{\gamma}{\sigma^2}\sum_{i=1}^j(M_i - a_i)\right] \text{ and } \tau^2=\left(\frac1{\tau_p^2}+\frac{j\gamma^2}{\sigma^2}\right)^{-1}.
+$$
+Where $M_1, \dots, M_j$ are the results from all $0<j\le n$ fully reporting counties within the state.
