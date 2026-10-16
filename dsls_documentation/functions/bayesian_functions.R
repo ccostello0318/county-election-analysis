@@ -2,13 +2,20 @@ update_state_posterior <- function(
     M_i,
     P_i,
     P_S,
-    alpha,
-    beta,
-    gamma,
-    sigma,
-    mu_p,
-    tau_p
-) {
+    parameters = list(alpha = 1.4658,
+                      beta = 0.97128,
+                      gamma = 0.7921313,
+                      sigma = 6.2373467),
+    priors = list(mu_p = 0,
+                  tau_p = 5)) {
+  alpha = parameters$alpha
+  beta = parameters$beta
+  gamma = parameters$gamma
+  sigma = parameters$sigma
+  
+  mu_p = priors$mu_p
+  tau_p = priors$tau_p
+  
   # County-specific intercept
   a_i <- alpha + P_i * beta - P_S * gamma
   
