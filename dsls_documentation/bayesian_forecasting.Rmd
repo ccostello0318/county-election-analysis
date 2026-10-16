@@ -57,7 +57,7 @@ Our first step will be to fit a historical model using an Markov Chain Monte Car
 ```{r}
 data_list <- readRDS("data_list_file_cache.rds")
 
-test_data <- combine_results(
+train_data <- combine_results(
   data_list,
   use_percent_for_elections = TRUE,
   transform = "none",
@@ -66,7 +66,7 @@ test_data <- combine_results(
   !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 
-train_data <- combine_results(
+test_data <- combine_results(
   data_list,
   use_percent_for_elections = TRUE,
   transform = "none",
@@ -112,11 +112,11 @@ model_string <- "
 
 ```{r data setup}
 data_jags <- list(
-  N = nrow(test_data),
-  margin = test_data$margin,
-  previous_margin = test_data$previous_presidential_margin,
-  state_margin = test_data$state_margin,
-  previous_state_margin = test_data$previous_statewide_presidential_margin
+  N = nrow(train_data),
+  margin = train_data$margin,
+  previous_margin = train_data$previous_presidential_margin,
+  state_margin = train_data$state_margin,
+  previous_state_margin = train_data$previous_statewide_presidential_margin
 )
 ```
 
