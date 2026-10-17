@@ -780,6 +780,8 @@ combine_results <- function(data_list,
                             years = c(2020:2023),
                             offices = c("US PRESIDENT", "US SENATE", "GOVERNOR")
                             ) {
+  data_list$employment_data <- data_list$employment_data |> mutate(log_10_median_household_income = log(median_household_income, base = 10))
+  
   # Transform data into percentile
   if (transform == "percentile") {
     for (i in 1:(length(data_list) -1 )) {
