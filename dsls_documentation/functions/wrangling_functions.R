@@ -112,7 +112,7 @@ setup_data <- function(con) {
     ) |>
     group_by(FIPS) |>
     mutate(
-      PROPORTION = COUNT / sum(COUNT)
+      PROPORTION = 100 * COUNT / sum(COUNT)
     ) |>
     ungroup() |>
     select(STNAME, CTYNAME, FIPS, AGE_GROUP, PROPORTION) |>
@@ -157,7 +157,7 @@ setup_data <- function(con) {
     ) |>
     group_by(FIPS) |>
     mutate(
-      PROPORTION = COUNT / sum(COUNT)
+      PROPORTION = 100 * COUNT / sum(COUNT)
     ) |>
     ungroup() |>
     select(STNAME, CTYNAME, FIPS, RACE, PROPORTION) |>
@@ -205,7 +205,7 @@ setup_data <- function(con) {
     ) |>
     group_by(FIPS) |>
     mutate(
-      PROPORTION = COUNT / sum(COUNT)
+      PROPORTION = 100 * COUNT / sum(COUNT)
     ) |>
     ungroup() |>
     select(STNAME, CTYNAME, FIPS, SEX, PROPORTION) |>
@@ -273,7 +273,7 @@ setup_data <- function(con) {
     
     # change values from 0-100 to 0-1
     summarise(
-      COUNT = sum(Value) / 100,
+      COUNT = 100 * sum(Value) / 100,
       .groups = "drop"
       ) |> 
     pivot_wider(
