@@ -151,7 +151,8 @@ train_data |> ggplot(
   geom_point() +
   geom_abline(a = 0, b = 1)
 ```
-```{r previous presidential state margin}
+
+```{r relative previous presidential state margin}
 train_data |> mutate(
   delta_margin = margin - previous_presidential_margin,
   delta_state_margin = state_margin - previous_statewide_presidential_margin) |> ggplot(
@@ -231,7 +232,7 @@ trained_model <- train_model(margin ~
                       race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
                       I(edu_some_college + edu_bachelors_plus) +
                       sex_female +
-                      log(median_household_income, base = 10),
+                      log_10_median_household_income,
                       data = train_data
                       )
 
@@ -256,7 +257,7 @@ vif(tentative_model)
 ```
 
 ```{r validation of county prediction model}
-validate <- validate_model(tentative_model)
+validate <- validate_model(tentative_model, transform = "none")
 
 validate
 
@@ -282,11 +283,55 @@ x <- model.matrix(
     race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
     I(edu_some_college + edu_bachelors_plus) +
     sex_female +
-    log(median_household_income, base = 10),
+    log_10_median_household_income,
   data = train_data
 )[, -1, drop = FALSE]
 
 cauchy_model <- cauchy.reg(y, x)
 
 cauchy_model
+```
+
+
+We should also look at the interaction model. How do the demographics of a county impact the swing with the statewide vote?
+
+```{r interaction}
+trained_model <- train_model(margin ~
+                      previous_presidential_margin +
+                      I(state_margin - previous_statewide_presidential_margin) * (
+                      race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
+                      I(edu_some_college + edu_bachelors_plus) +
+                      sex_female +
+                      log_10_median_household_income),
+                      data = train_data
+                      )
+
+interaction_model <- trained_model$model
+
+summary(interaction_model)
+
+res <- residuals(interaction_model)
+scale_res <- scale(res)
+
+ggplot(data.frame(res = scale_res)) +
+  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
+  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
+  stat_function(fun = dcauchy, args = list(location = 0, scale = 0.5), color = "red") +
+  stat_function(fun = dt, args = list(df = 0.5), color = "green")
+
+validate <- validate_model(interaction_model, transform = "none")
+
+validate
+
+error_scaled <- validate$predictions$error |> scale()
+
+ggplot(data.frame(res = error_scaled)) +
+  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
+  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
+  stat_function(fun = dcauchy, args = list(location = 0, scale = 0.5), color = "red") +
+  stat_function(fun = dt, args = list(df = 0.5), color = "green")
+
+anova(interaction_model, tentative_model)
+```
+
 ```
