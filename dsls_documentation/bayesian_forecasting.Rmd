@@ -189,7 +189,7 @@ M_i \sim \text{Normal}(\mu_i, \sigma^2), \hspace{0.1in} \text{where } \hspace{0.
 $$
 We can simplify the above equation by combining all parameters that will remain the same, hence
 $$
-\mu_i = a_i+S\gamma \hspace{0.1in} \text{where } \hspace{0.1in} a_i = \alpha + P\beta - P_S \gamma + X_i \hat\delta
+\mu_i = a_i+S\gamma \hspace{0.1in} \text{where } \hspace{0.1in} a_i = \alpha + P_i \beta - P_S \gamma + X_i \hat\delta
 $$
 The Normal-Normal posterior can be derived as
 $$
