@@ -1,0 +1,36 @@
+---
+title: "4_final_implementation"
+output: html_document
+---
+
+# Final Implementation
+
+## Beyond Bayesian Model
+
+We now have a final Bayesian model which can take fully reported county margins, and output a final prediction. However, we can do more to make our prediction model even better.
+
+### Converge Towards Final Result
+
+As our model stands, then is *no guarantee that our statewide prediction will converge to the true final result.* We can hard code this process by utilizing other information we have ignored up to this point. The most accessible information during election night includes both countywide and statewide votes for either candidate, and there is often a prediction of how many votes are remaining to be counted. We can mathematically determine the range of possible electoral margins given the current votes and the remaining uncounted votes.
+
+### Possible Margin
+
+For example, let's consider the case where there three candidates, and their vote totals are $C_1 = 100, C_2 = 80, C_3 = 20$, hence the total counted votes are $\sum_{j=1}^3 C_j = 200$. Let's say there $U = 800$ votes left uncounted, and $T=1000$ total votes. Let's define the margin as $M=\frac{C_1 - C_2}{\sum_{j=1}^3 C_j}$. We can then find the range of possible margins between these two candidates. It is not hard to show that
+$$
+M \in \left[\frac{C_1 - (C_2 + U)}{T}, \frac{(C_1 + U) - C_2}{T} \right]
+$$
+
+It is also important to note how the width of this interval shrinks as votes are counted. The width of this interval can be shown to be
+$$
+W = \frac{2U}{T}
+$$
+Or, in terms of percentage of the vote counted $T_\%$
+$$
+W = 2 \times (1 - T_\%)
+$$
+
+Unfortunately, this width does not decrease very quickly. However, it can still be helpful.
+
+### Combining Possible Margin and Bayesian Model
+
+To utilize these findings, we can truncate the distribution of our Bayesian Model to fit within the possible values for statewide margin. This guarantees that as $T_\% \to 100\%$, our model's prediction will approach the true final statewide margin.
