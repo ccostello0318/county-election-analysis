@@ -79,7 +79,7 @@ test_data <- combine_results(
 Let
 
 ```{r historical model}
-model_string <- "
+small_model_string <- "
   model {
     # -------------
     # Priors
@@ -91,7 +91,7 @@ model_string <- "
     
     gamma ~ dnorm(0, 1)
     
-    sigma ~ dgamma(0.1, 001)
+    sigma ~ dgamma(0.1, 0.01)
     tau <- pow(sigma, -2)
     
     # ---------------------
@@ -108,6 +108,45 @@ model_string <- "
     }
   }
 "
+
+full_model_string <- "
+  model {
+    # -------------
+    # Priors
+    # ------------
+  
+    alpha ~ dnorm(0, 1)
+    
+    beta ~ dnorm(0, 1)
+    
+    gamma ~ dnorm(0, 1)
+    
+    for (j in 1:J) {
+      delta[j] ~ dnorm(0, 1)
+    }
+    
+    sigma ~ dgamma(0.1, 0.01)
+    tau <- pow(sigma, -2)
+    
+    # ---------------------
+    # County sampling model
+    # ---------------------
+    
+    for (i in 1:N) {
+    
+      margin[i] ~ dnorm(mu[i], tau)
+      
+      mu[i] <- alpha + 
+               beta * previous_margin[i] +
+               gamma * (state_margin[i] - previous_state_margin[i]) +
+               delta[1] * race_black[i] +
+               delta[2] * race_hispanic[i] +
+               delta[3] * race_other[i] +
+               delta[4] * edu_college[i] +
+               delta[5] * log_10_median_household_income[i]
+    }
+  }
+"
 ```
 
 ```{r data setup}
@@ -116,13 +155,23 @@ data_jags <- list(
   margin = train_data$margin,
   previous_margin = train_data$previous_presidential_margin,
   state_margin = train_data$state_margin,
-  previous_state_margin = train_data$previous_statewide_presidential_margin
+  previous_state_margin = train_data$previous_statewide_presidential_margin,
+  race_black = train_data$race_black,
+  race_hispanic = train_data$race_hispanic,
+  race_other = train_data$race_asian +
+               train_data$race_american_indian + 
+               train_data$race_pacific_islander +
+               train_data$race_mixed,
+  edu_college = train_data$edu_some_college +
+                train_data$edu_bachelors_plus,
+  log_10_median_household_income = train_data$log_10_median_household_income,
+  J = 5
 )
 ```
 
 ```{r run JAGS model}
 fit <- run.jags(
-  model = model_string,
+  model = small_model_string,
   data = data_jags,
   monitor = c(
     "alpha",
@@ -132,7 +181,7 @@ fit <- run.jags(
   n.chains = 2,
   adapt = 1000,
   burnin = 5000,
-  sample = 10000,
+  sample = 500,
   thin = 10
 )
 
