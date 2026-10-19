@@ -149,7 +149,12 @@ train_data |> ggplot(
   aes(x = state_margin - previous_statewide_presidential_margin,
       y = margin - previous_presidential_margin)) +
   geom_point() +
-  geom_abline(a = 0, b = 1)
+  geom_abline(a = 0, b = 1) +
+  labs(
+    title = "Swing in State Margin vs. Swing in County Margin for 2020-2022",
+    x = "Swing in State Margin",
+    y = "Swing in County Margin"
+    )
 ```
 
 ```{r relative previous presidential state margin}
@@ -206,7 +211,13 @@ The residuals seem to be heavy tailed. Residuals may need to be distributed usin
 Let's try adding all demographics into the model
 
 ```{r correlation}
-train_data[, 5:20] |>
+train_data |>
+  select(
+    starts_with(c("age", "race","sex", "edu")),
+    median_household_income,
+    margin,
+    previous_presidential_margin
+  ) |>
   cor(use = "pairwise.complete.obs") |>
   as.data.frame() |>
   rownames_to_column("var1") |>
@@ -246,8 +257,12 @@ scale_res <- scale(res)
 ggplot(data.frame(res = scale_res)) +
   geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
   stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
-  stat_function(fun = dcauchy, args = list(location = 0, scale = 0.5), color = "red") +
-  stat_function(fun = dt, args = list(df = 0.5), color = "green")
+  labs(
+    title = "Distribution of Scaled Residuals",
+    subtile = "Compared with a standard normal distribution",
+    x = "Scaled residuals",
+    y = "Density"
+    )
 ```
 
 ```{r vif}
@@ -266,8 +281,12 @@ error_scaled <- validate$predictions$error |> scale()
 ggplot(data.frame(res = error_scaled)) +
   geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
   stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
-  stat_function(fun = dcauchy, args = list(location = 0, scale = 0.5), color = "red") +
-  stat_function(fun = dt, args = list(df = 0.5), color = "green")
+  labs(
+    title = "Distribution of Scaled Errors",
+    subtile = "Compared with a standard normal distribution",
+    x = "Scaled errors",
+    y = "Density"
+    )
 ```
 
 From these findings, I will not move forward with an assumption that this model has normal distributed residuals. Instead, it seems to be more effective to assume that we have Cauchy distributed errors.
@@ -334,4 +353,58 @@ ggplot(data.frame(res = error_scaled)) +
 anova(interaction_model, tentative_model)
 ```
 
+Use median centered demographic data
+```{r median centered}
+data_list <- readRDS("data_list_file_cache.rds")
+
+train_data <- combine_results(
+  data_list,
+  use_percent_for_elections = TRUE,
+  transform = "median",
+  years = c(2020:2023)
+)|> filter(
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+)
+
+trained_model <- train_model(margin ~
+                      previous_presidential_margin +
+                      I(state_margin - previous_statewide_presidential_margin) +
+                      race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
+                      I(edu_some_college + edu_bachelors_plus) +
+                      log_10_median_household_income,
+                      data = train_data
+                      )
+
+tentative_model <- trained_model$model
+
+summary(tentative_model)
+
+res <- residuals(tentative_model)
+scale_res <- scale(res)
+
+ggplot(data.frame(res = scale_res)) +
+  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
+  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
+  labs(
+    title = "Distribution of Scaled Residuals",
+    subtile = "Compared with a standard normal distribution",
+    x = "Scaled residuals",
+    y = "Density"
+    )
+
+validate <- validate_model(tentative_model, transform = "median", response_is_change = FALSE)
+
+validate
+
+error_scaled <- validate$predictions$error |> scale()
+
+ggplot(data.frame(res = error_scaled)) +
+  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
+  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
+  labs(
+    title = "Distribution of Scaled Errors",
+    subtile = "Compared with a standard normal distribution",
+    x = "Scaled errors",
+    y = "Density"
+    )
 ```
