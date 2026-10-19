@@ -476,10 +476,16 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
     
     
     # NM data does not give party, but we know the candidates.
+    # Also true for NJ 2024 Senate
     candidate_party <- c(
       "MICHELLE LUJAN GRISHAM" = "DEMOCRAT",
       "KAREN EVETTE BEDONIE" = "OTHER",
-      "MARK V RONCHETTI" = "REPUBLICAN"
+      "MARK V RONCHETTI" = "REPUBLICAN",
+      "ANDY KIM" = "DEMOCRAT",
+      "CURTIS BASHAW" = "REPUBLICAN",
+      "KENNETH R KAPLAN" = "OTHER",
+      "CHRISTINA KHALIL" = "OTHER",
+      "PATRICIA G MOONEYHAM" = "OTHER"
     )    
 
     # Only look at US SENATE and GOVERNOR races
@@ -507,7 +513,18 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
         candidate_party[candidate],
         party_simplified
       )
-    )
+    ) |>
+    # For NJ
+      mutate(
+        party_simplified = if_else(
+          state == "NEW JERSEY" &
+            office == "US SENATE" &
+            year == 2024 &
+            (is.na(party_simplified) | party_simplified == ""),
+          candidate_party[candidate],
+          party_simplified
+        )
+      )
     
     # Get election year and office name
     
