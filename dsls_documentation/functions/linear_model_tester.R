@@ -19,7 +19,7 @@ train_model <- function(formula, data) {
   ))  
 }
 
-validate_model <- function(model, transform = "none") {
+validate_model <- function(model, transform = "none", response_is_change = FALSE) {
   
   # Create testing data
   test_data <- combine_results(
@@ -71,6 +71,10 @@ validate_model <- function(model, transform = "none") {
     newdata = test_data,
     type = "response"
   )
+  
+  if (response_is_change == TRUE) {
+    test_data$predicted_margin <- test_data$predicted_margin + test_data$previous_presidential_margin
+  }
   
   # Calculate errors
   test_data <- test_data |>
