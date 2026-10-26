@@ -70,7 +70,7 @@ data_list <- setup_data(con)
 
 saveRDS(data_list, file = "data_list_file_cache.rds")
 
-county_data <- combine_results(data_list, years = c(2020:2023), transform = "none")
+county_data <- combine_results(data_list, years = c(2020:2023), transform = "none", categories = TRUE)
 
 summary(county_data)
 ```

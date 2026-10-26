@@ -813,10 +813,16 @@ centered_median_by_state <- function(df) {
 combine_results <- function(data_list,
                             use_percent_for_elections = TRUE,
                             transform = "none",
+                            categories = TRUE,
                             years = c(2020:2023),
                             offices = c("US PRESIDENT", "US SENATE", "GOVERNOR")
                             ) {
   data_list$employment_data <- data_list$employment_data |> mutate(log_10_median_household_income = log(median_household_income, base = 10))
+  
+  if (transform != "none" && categories) {
+    stop("There cannot be a transformation when splitting counties into categories.")
+  }
+  
   
   # Transform data into percentile
   if (transform == "percentile") {
@@ -891,6 +897,12 @@ combine_results <- function(data_list,
   
   results <- results |> mutate(density_per_sq_mi = population / land_sq_mi)
   
+  # Get county characteristics
+  
+  if (categories) {
+    results <- category_characteristics(results)    
+  }
+
   
   # Join election data
   results <- results |>
