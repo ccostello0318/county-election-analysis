@@ -910,3 +910,30 @@ combine_results <- function(data_list,
   return(results)
 }
 
+category_characteristics <- function(df) {
+  # Age Data
+  res <- df |>
+    mutate(majority_65_plus = if_else(age_65_plus >= 50, TRUE, FALSE)) |>
+  
+  # Race Data
+    mutate(majority_white = if_else(race_white >= 50, TRUE, FALSE)) |>
+    mutate(majority_black = if_else(race_black >= 50, TRUE, FALSE)) |>
+    mutate(majority_hispanic = if_else(race_hispanic >= 50, TRUE, FALSE)) |>
+    mutate(majority_american_indian = if_else(race_american_indian >= 50, TRUE, FALSE)) |>
+    mutate(
+      plurality_white = if_all(
+        starts_with("race") & !matches("^race_white$"),
+        ~ race_white > .x
+      )
+    ) |>
+    
+  # Education Data
+  
+  # Density
+    
+  select(-starts_with(c("age", "race", "sex", "edu")))
+
+  return(res)
+}
+
+
