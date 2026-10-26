@@ -350,8 +350,6 @@ setup_data <- function(con) {
       "data/election_data/2024/2024_SENATE_precinct_general.csv"
     ))
   
-  
-  
   # -------------------------------------------
   #
   # AREA DATA
@@ -368,6 +366,8 @@ setup_data <- function(con) {
     ) |>
     select(fips, state_abb, county_name, land_sq_mi)
   
+
+  
   result <- list(
     population_data = population_data,
     age_data = age_data,
@@ -375,8 +375,8 @@ setup_data <- function(con) {
     education_data = education_data,
     employment_data = employment_data,
     sex_data = sex_data,
-    election_data = elections,
-    are_data = area_data
+    area_data = area_data,
+    election_data = elections
   )
   
   
@@ -886,6 +886,11 @@ combine_results <- function(data_list,
     results <- results |>
       left_join(data_list[[i]][, -c(2, 3)], by = "fips")
   }
+  
+  # Get county density
+  
+  results <- results |> mutate(density_per_sq_mi = population / land_sq_mi)
+  
   
   # Join election data
   results <- results |>
