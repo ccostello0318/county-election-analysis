@@ -911,6 +911,9 @@ combine_results <- function(data_list,
 }
 
 category_characteristics <- function(df) {
+  # THIS FUNCTION ASSUMES UNTRANSFORMED VALUES FOR PERCENTS
+  
+  
   # Age Data
   res <- df |>
     mutate(majority_65_plus = if_else(age_65_plus >= 50, TRUE, FALSE)) |>
@@ -928,8 +931,16 @@ category_characteristics <- function(df) {
     ) |>
     
   # Education Data
-  
+    mutate(majority_college = if_else(edu_some_college + edu_bachelors_plus >= 50, TRUE, FALSE)) |>
+    
   # Density
+    mutate(
+      county_type = 
+        if_else(
+          density_per_sq_mi <= 250, "rural",
+          if_else(density_per_sq_mi < 750, "suburban", "urban")
+        )
+      ) |>
     
   select(-starts_with(c("age", "race", "sex", "edu")))
 
