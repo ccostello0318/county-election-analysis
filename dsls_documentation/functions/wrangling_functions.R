@@ -350,6 +350,24 @@ setup_data <- function(con) {
       "data/election_data/2024/2024_SENATE_precinct_general.csv"
     ))
   
+  
+  
+  # -------------------------------------------
+  #
+  # AREA DATA
+  #
+  # -----------------------------------------
+  
+  area_data <- read.delim("data/2020_Gaz_counties_national.txt") |>
+    mutate(GEOID = sprintf("%05d", as.numeric(GEOID))) |>
+    rename(
+      fips = GEOID,
+      county_name = NAME,
+      state_abb = USPS,
+      land_sq_mi = ALAND_SQMI
+    ) |>
+    select(fips, state_abb, county_name, land_sq_mi)
+  
   result <- list(
     population_data = population_data,
     age_data = age_data,
@@ -357,7 +375,8 @@ setup_data <- function(con) {
     education_data = education_data,
     employment_data = employment_data,
     sex_data = sex_data,
-    election_data = elections
+    election_data = elections,
+    are_data = area_data
   )
   
   
