@@ -69,3 +69,73 @@ update_state_posterior <- function(
     n_reporting = j
   )
 }
+
+test_county_reporting <- function(
+    county_data,
+    state_name,
+    year,
+    office,
+    parameters = list(
+      alpha = 1.4658,
+      beta = 0.97128,
+      gamma = 0.7921313,
+      sigma = 6.2373467
+    ),
+    priors = list(
+      mu_p = 0,
+      tau_p = 5
+    )
+) {
+  
+  # Filter to the selected election
+  data <- county_data |>
+    filter(
+      state_name == .env$state_name,
+      year == .env$year,
+      office == .env$office,
+      !is.na(.data$margin),
+      !is.na(.data$previous_presidential_margin),
+      !is.na(.data$previous_statewide_presidential_margin)
+    )
+  
+  if (nrow(data) == 0) {
+    stop("No matching county observations found.")
+  }
+  
+  # Calculate one statewide reference margin
+  P_S <- mean(
+    data$previous_statewide_presidential_margin,
+    na.rm = TRUE
+  )
+  
+  # Treat each county independently as the first reported county
+  results <- lapply(seq_len(nrow(data)), function(j) {
+    
+    posterior <- update_state_posterior(
+      M_i = data$margin[j],
+      P_i = data$previous_presidential_margin[j],
+      P_S = P_S,
+      parameters = parameters,
+      priors = priors
+    )
+    
+    true_margin <- data$state_margin[j]
+    
+    data.frame(
+      county_name = data$county_name[j],
+      county_margin = data$margin[j],
+      true_state_margin = true_margin,
+      posterior_mean = posterior$mean,
+      posterior_variance = posterior$variance,
+      posterior_sd = posterior$sd,
+      lower_95 = posterior$lower_95,
+      upper_95 = posterior$upper_95,
+      contains_true_result =
+        true_margin >= posterior$lower_95 &&
+        true_margin <= posterior$upper_95
+    )
+  })
+  
+  bind_rows(results)
+}
+

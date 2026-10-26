@@ -72,7 +72,7 @@ test_data <- combine_results(
   transform = "none",
   years = 2024
 )|> filter(
-  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 ```
 
@@ -245,3 +245,9 @@ $$
 S | M_1,\dots, M_j \sim \text{Normal}(\mu_{post}, \tau^2) \hspace{0.1in} \text{where } \hspace{0.1in} \mu_{post} = \tau^2 \left[\frac{\mu_p}{\tau_p^2} + \frac{\gamma}{\sigma^2}\sum_{i=1}^j(M_i - a_i)\right] \text{ and } \tau^2=\left(\frac1{\tau_p^2}+\frac{j\gamma^2}{\sigma^2}\right)^{-1}.
 $$
 Where $M_1, \dots, M_j$ are the results from all $0<j\le n$ fully reporting counties within the state.
+
+### Testing Implementation of this method
+
+Let's attempt a few case studies focusing on this approach. We will focus on competitive elections, since these would be most important to watch on election night.
+
+## Example 1:
