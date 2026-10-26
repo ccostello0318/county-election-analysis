@@ -70,7 +70,7 @@ update_state_posterior <- function(
   )
 }
 
-test_county_reporting <- function(
+test_first_county_reporting <- function(
     county_data,
     state_name,
     year,

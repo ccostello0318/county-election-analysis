@@ -250,4 +250,18 @@ Where $M_1, \dots, M_j$ are the results from all $0<j\le n$ fully reporting coun
 
 Let's attempt a few case studies focusing on this approach. We will focus on competitive elections, since these would be most important to watch on election night.
 
-## Example 1:
+## Example 1: 2024 U.S. President Pennsylvania Election
+
+In the 2024 election, polling aggregates on average estimated that Donald Trump would win by 0.22\% over Kamala Harris. To account for polling inaccuracy, we will set the prior for state margin's variance to be relatively high.
+
+We can now run a function which tests to see what prediction this model would make given a county reported its results first.
+
+```{r penn 2024}
+test_first_county_reporting(
+  test_data,
+  state_name = "Pennsylvania",
+  year = 2024,
+  office = "US PRESIDENT",
+  priors = list(mu_p = 0.22, tau_p = 10)
+)
+```
