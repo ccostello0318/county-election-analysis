@@ -23,6 +23,7 @@ train_data <- combine_results(
   data_list,
   use_percent_for_elections = TRUE,
   transform = "none",
+  categories = TRUE,
   years = c(2020:2023)
 )|> filter(
   !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
@@ -52,6 +53,18 @@ data_list$election_data$`2022 GOVERNOR` |> filter(state_name == "VERMONT") |>
   coord_cartesian(xlim = c(-1, 1), ylim = c(-1, 1)) +
   labs(title = "2022 Vermont Gubernatorial Previous Presidential County Margin vs. County Margin")
 ```
+
+We can also look at the differences between different county types (rural suburban, urban)
+```{r county types}
+train_data |> ggplot(aes(x = previous_presidential_margin, y = margin)) +
+    geom_point(size = 1) +
+    geom_abline(slope = 1) +
+    coord_cartesian(xlim = c(-100, 100), ylim = c(-100, 100)) +
+    facet_wrap(~county_type)
+    labs(title = "2020-2022 U.S. Election: Previous Presidential County Margin vs. County Margin")
+
+```
+
 
 Of course, just knowing the previous presidential margin is not enough to understand the countywide margin, you also need information on the statewide margin of that election. We will see this relationship.
 
