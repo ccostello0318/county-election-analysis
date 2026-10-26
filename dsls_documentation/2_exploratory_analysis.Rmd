@@ -167,7 +167,8 @@ train_data |> ggplot(
     title = "Swing in State Margin vs. Swing in County Margin for 2020-2022",
     x = "Swing in State Margin",
     y = "Swing in County Margin"
-    )
+    ) +
+  facet_wrap(~county_type)
 ```
 
 ```{r relative previous presidential state margin}
@@ -177,7 +178,8 @@ train_data |> mutate(
   aes(x = delta_state_margin,
       y = delta_margin)) +
   geom_point() +
-  geom_abline(a = 0, b = 1)
+  geom_abline(a = 0, b = 1) +
+  facet_wrap(~county_type)
 ```
 
 Which counties swung in the opposite direction of their state?
