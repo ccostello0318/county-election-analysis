@@ -58,6 +58,9 @@ U.S. Census Data 2020: https://www2.census.gov/programs-surveys/popest/datasets/
 
 U.S. Education and Income Data (2023): https://www.ers.usda.gov/data-products/county-level-data-sets/county-level-data-sets-download-data
 
+2020 U.S. Census County Estimates (county size)
+https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.2020.html#list-tab-264479560
+
 ```{r data collection}
 source("dsls_documentation/functions/wrangling_functions.R")
 con <- dbConnect(RSQLite::SQLite(), dbname = "us_county_information.db")
