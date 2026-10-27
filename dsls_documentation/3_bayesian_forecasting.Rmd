@@ -322,8 +322,8 @@ fit <- run.jags(
   n.chains = 2,
   adapt = 1000,
   burnin = 5000,
-  sample = 1000,
-  thin = 2
+  sample = 5000,
+  thin = 5
 )
 
 saveRDS(fit, "weighted_county_model_samples.rds")
@@ -364,8 +364,8 @@ simulate_election_forecasts(
   state_name = "Iowa",
   year = 2024,
   office = "US PRESIDENT",
-  weighted = FALSE,
-  n_simulations = 200,
+  weighted = TRUE,
+  n_simulations = 50,
   parameters = list(
     alpha = parameters_median["alpha"],
     beta = parameters_median["beta"],
