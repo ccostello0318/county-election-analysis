@@ -162,12 +162,8 @@ test_first_county_reporting <- function(
 
 
 simulate_election_forecasts <- function(
-    county_data,
-    state_name,
-    year,
-    office,
-    weighted = FALSE,
-    n_simulations = 1000,
+    county_data, state_name, year, office,
+    weighted = FALSE, n_simulations = 1000,
     parameters = list(
       alpha = 1.4658,
       beta = 0.97128,
@@ -176,13 +172,14 @@ simulate_election_forecasts <- function(
     ),
     priors = list(mu_p = 0, tau_p = 5)
 ) {
-  # Filter data for the specified election
   data <- county_data |>
     dplyr::filter(
       .data$state_name == .env$state_name,
       .data$year == .env$year,
       toupper(.data$office) == toupper(.env$office),
       !is.na(.data$margin),
+      !is.na(.data$diff),
+      !is.na(.data$total),
       !is.na(.data$previous_presidential_margin),
       !is.na(.data$previous_statewide_presidential_margin),
       !is.na(.data$state_margin),
@@ -197,23 +194,38 @@ simulate_election_forecasts <- function(
     stop("Expected exactly one distinct statewide margin.")
   }
   
-  if (n_simulations < 1 || n_simulations != as.integer(n_simulations)) {
+  if (any(data$total < 0) || any(data$total == 0)) {
+    stop("County total votes must be positive.")
+  }
+  
+  if (n_simulations < 1 ||
+      n_simulations != as.integer(n_simulations)) {
     stop("n_simulations must be a positive integer.")
   }
   
+  # Actual final statewide margin
   true_margin <- unique(data$state_margin)[1]
-  P_S <- mean(data$previous_statewide_presidential_margin)
-  n_counties <- nrow(data)
   
+  # Assume the final statewide total is known
+  total_final_votes <- sum(data$total)
+  
+  # Previous statewide presidential margin
+  P_S <- mean(data$previous_statewide_presidential_margin)
+  
+  n_counties <- nrow(data)
   z <- qnorm(0.975)
   
-  # Simulate random county reporting orders
   forecasts <- lapply(seq_len(n_simulations), function(s) {
+    
+    # Random order in which counties report
     reporting_order <- sample(seq_len(n_counties))
     
     dplyr::bind_rows(lapply(seq_len(n_counties), function(j) {
+      
+      # All votes from the first j counties have reported
       observed <- data[reporting_order[seq_len(j)], ]
       
+      # Update the Bayesian posterior
       posterior <- update_state_posterior(
         M_i = observed$margin,
         P_i = observed$previous_presidential_margin,
@@ -228,77 +240,174 @@ simulate_election_forecasts <- function(
         priors = priors
       )
       
-      forecast <- posterior$mean
-      error <- forecast - true_margin
+      # Original unconstrained forecast
+      original_forecast <- posterior$mean
+      original_lower <- posterior$lower_95
+      original_upper <- posterior$upper_95
+      
+      # ------------------------------
+      # Calculate feasible margin bounds
+      # ------------------------------
+      
+      # Cumulative statewide votes from fully reported counties
+      counted_votes <- sum(observed$total)
+      counted_diff <- sum(observed$diff)
+      
+      # Remaining votes are assumed to be known
+      remaining_votes <- total_final_votes - counted_votes
+      
+      # Feasible range for final R-D margin
+      lower_bound <- 100 * (counted_diff - remaining_votes) / total_final_votes
+      
+      upper_bound <- 100 * (counted_diff + remaining_votes) / total_final_votes
+      
+      # ------------------------------
+      # Truncate the posterior
+      # ------------------------------
+      
+      # If all counties have reported, the final result is known
+      if (remaining_votes == 0) {
+        
+        adjusted_forecast_margin <- 100 * counted_diff / total_final_votes
+        adjusted_lower <- adjusted_forecast_margin
+        adjusted_upper <- adjusted_forecast_margin
+        
+      } else {
+        
+        
+        a <- (lower_bound - posterior$mean) / posterior$sd
+        b <- (upper_bound - posterior$mean) / posterior$sd
+        
+        prob_in_bounds <- pnorm(b) - pnorm(a)
+        
+        if (prob_in_bounds < 1e-12) {
+          
+          # Numerical fallback when posterior probability inside
+          # the feasible interval is effectively zero
+          adjusted_forecast <- min(
+            max(posterior$mean, lower_bound),
+            upper_bound
+          )
+          
+          adjusted_lower <- lower_bound
+          adjusted_upper <- upper_bound
+          
+        } else {
+          
+          # Mean of the truncated normal posterior
+          adjusted_forecast <- posterior$mean +
+            posterior$sd *
+            (dnorm(a) - dnorm(b)) / prob_in_bounds
+          
+          # Central 95% credible interval of truncated posterior
+          adjusted_lower <- qnorm(
+            pnorm(a) + 0.025 * prob_in_bounds,
+            mean = posterior$mean,
+            sd = posterior$sd
+          )
+          
+          adjusted_upper <- qnorm(
+            pnorm(a) + 0.975 * prob_in_bounds,
+            mean = posterior$mean,
+            sd = posterior$sd
+          )
+        }
+      }
       
       data.frame(
         simulation = s,
         counties_reported = j,
-        fraction_reported = j / n_counties,
-        forecast_margin = forecast,
-        posterior_lower = posterior$lower_95,
-        posterior_upper = posterior$upper_95,
+        fraction_counties_reported = j / n_counties,
+        fraction_votes_reported = counted_votes / total_final_votes,
+        
+        counted_votes = counted_votes,
+        remaining_votes = remaining_votes,
+        counted_diff = counted_diff,
+        
+        lower_bound = lower_bound,
+        upper_bound = upper_bound,
+        
+        forecast_margin = original_forecast,
+        posterior_lower = original_lower,
+        posterior_upper = original_upper,
+        
+        adjusted_forecast_margin = adjusted_forecast,
+        adjusted_lower = adjusted_lower,
+        adjusted_upper = adjusted_upper,
+        
         true_margin = true_margin,
-        forecast_error = error,
-        absolute_error = abs(error)
+        
+        forecast_error = original_forecast - true_margin,
+        adjusted_error = adjusted_forecast - true_margin,
+        
+        absolute_error = abs(original_forecast - true_margin),
+        adjusted_absolute_error = abs(adjusted_forecast - true_margin)
       )
     }))
   })
   
   forecast_results <- dplyr::bind_rows(forecasts)
   
-  # Summarize forecasts across reporting orders
+  # Summarize across simulated reporting orders
   forecast_summary <- forecast_results |>
-    dplyr::group_by(counties_reported, fraction_reported) |>
+    dplyr::group_by(
+      counties_reported,
+      fraction_counties_reported,
+      fraction_votes_reported
+    ) |>
     dplyr::summarise(
-      posterior_mean = mean(forecast_margin),
-      posterior_lower = mean(posterior_lower),
-      posterior_upper = mean(posterior_upper),
-      mean_absolute_error = mean(absolute_error),
-      RMSE = sqrt(mean(forecast_error^2)),
+      original_forecast = mean(forecast_margin),
+      original_lower = mean(posterior_lower),
+      original_upper = mean(posterior_upper),
+      
+      adjusted_forecast = mean(adjusted_forecast_margin),
+      adjusted_lower = mean(adjusted_lower),
+      adjusted_upper = mean(adjusted_upper),
+      
+      original_MAE = mean(absolute_error),
+      adjusted_MAE = mean(adjusted_absolute_error),
+      
+      original_RMSE = sqrt(mean(forecast_error^2)),
+      adjusted_RMSE = sqrt(mean(adjusted_error^2)),
+      
       true_margin = dplyr::first(true_margin),
+      lower_bound = mean(lower_bound),
+      upper_bound = mean(upper_bound),
+      
       .groups = "drop"
     )
   
-  # Plot posterior mean, credible interval, and true state margin
+  # Plot original and constrained forecasts
   forecast_plot <- ggplot2::ggplot(
     forecast_summary,
-    ggplot2::aes(x = counties_reported)
+    ggplot2::aes(x = fraction_votes_reported)
   ) +
     ggplot2::geom_ribbon(
       ggplot2::aes(
-        ymin = posterior_lower,
-        ymax = posterior_upper
+        ymin = adjusted_lower,
+        ymax = adjusted_upper
       ),
-      fill = "gray70",
-      alpha = 0.6
+      alpha = 0.2
     ) +
     ggplot2::geom_line(
-      ggplot2::aes(y = posterior_mean),
+      ggplot2::aes(y = original_forecast, color = "Original"),
+      linewidth = 0.8,
+      linetype = "dashed"
+    ) +
+    ggplot2::geom_line(
+      ggplot2::aes(y = adjusted_forecast, color = "Constrained"),
       linewidth = 1
     ) +
-    ggplot2::geom_hline(
-      ggplot2::aes(yintercept = true_margin),
-      linetype = "dotted",
-      linewidth = 1
+    ggplot2::geom_line(
+      ggplot2::aes(y = true_margin, color = "Actual"),
+      linewidth = 0.8
     ) +
     ggplot2::labs(
-      title = paste(
-        "State Margin Forecast:",
-        state_name, year, office
-      ),
-      subtitle = paste(
-        "Average across", n_simulations,
-        "random county reporting orders",
-        if (weighted) "(weighted counties)" else "(unweighted counties)"
-      ),
-      x = "Number of Counties Reported",
-      y = "Statewide Margin (percentage points)",
-      caption = paste(
-        "Solid line: average posterior mean.",
-        "Gray band: average 95% credible interval.",
-        "Dotted line: actual final statewide margin."
-      )
+      title = "Statewide Election Forecast as Counties Report",
+      subtitle = paste(state_name, year, office),
+      x = "Fraction of statewide votes reported",
+      y = "Republican minus Democratic margin",
+      color = "Forecast"
     ) +
     ggplot2::theme_minimal()
   
@@ -310,3 +419,4 @@ simulate_election_forecasts <- function(
     forecast_plot = forecast_plot
   ))
 }
+
