@@ -675,7 +675,17 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       
       data$total[index] <- 63880
       data$diff[index] <- -2695
-      data$margin[index] <- data$diff[index] / data$total[index]    
+      data$margin[index] <- data$diff[index] / data$total[index]      
+        
+      # ESSEX COUNTY VT GOV
+      index <- which(data$county_fips == "50009")
+      
+      data$total[index] <- 2773 + 375 + 220
+      data$diff[index] <- 2773 - 375
+      data$margin[index] <- data$diff[index] / data$total[index]       
+
+    }
+    if (election_year == "2024" & office == "US SENATE") {
       
       # WASHINGTON COUNTY NY SEN
       index <- which(data$county_fips == "36115")
@@ -692,22 +702,13 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       data$margin[index] <- data$diff[index] / data$total[index] 
       
       
-      # ESSEX COUNTY NJ GOV
+      # ESSEX COUNTY NJ SEN
       index <- which(data$county_fips == "34013")
       
       data$total[index] <- 299887
       data$diff[index] <- -141160
-      data$margin[index] <- data$diff[index] / data$total[index]       
-      
-        
-      # ESSEX COUNTY VT GOV
-      index <- which(data$county_fips == "50009")
-      
-      data$total[index] <- 2773 + 375 + 220
-      data$diff[index] <- 2773 - 375
-      data$margin[index] <- data$diff[index] / data$total[index]       
-
-   }
+      data$margin[index] <- data$diff[index] / data$total[index]
+    }
     
         
     data <- data |> group_by(state) |>
