@@ -668,6 +668,47 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       data$margin[index] <- data$diff[index] / data$total[index]
     }
     
+    # Manual fix for 2024 results
+    if (election_year == "2024" & office == "GOVERNOR") {
+      # TIPPECANOE COUNTY IN GOV
+      index <- which(data$county_fips == "18157")
+      
+      data$total[index] <- 63880
+      data$diff[index] <- -2695
+      data$margin[index] <- data$diff[index] / data$total[index]    
+      
+      # WASHINGTON COUNTY NY SEN
+      index <- which(data$county_fips == "36115")
+      
+      data$total[index] <- 27911
+      data$diff[index] <- 2682
+      data$margin[index] <- data$diff[index] / data$total[index]
+      
+      # OTSEGO COUNTY NY SEN
+      index <- which(data$county_fips == "36077")
+      
+      data$total[index] <- 27523
+      data$diff[index] <- 611
+      data$margin[index] <- data$diff[index] / data$total[index] 
+      
+      
+      # ESSEX COUNTY NJ GOV
+      index <- which(data$county_fips == "34013")
+      
+      data$total[index] <- 299887
+      data$diff[index] <- -141160
+      data$margin[index] <- data$diff[index] / data$total[index]       
+      
+        
+      # ESSEX COUNTY VT GOV
+      index <- which(data$county_fips == "50009")
+      
+      data$total[index] <- 2773 + 375 + 220
+      data$diff[index] <- 2773 - 375
+      data$margin[index] <- data$diff[index] / data$total[index]       
+
+   }
+    
         
     data <- data |> group_by(state) |>
       mutate(
