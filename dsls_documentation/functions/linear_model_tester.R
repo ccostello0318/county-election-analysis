@@ -36,34 +36,6 @@ validate_model <- function(model, transform = "none", response_is_change = FALSE
       ))
     )
   
-  # Check missing data
-  missing_data <- test_data |>
-    summarise(
-      n = n(),
-      missing_margin = sum(is.na(margin)),
-      missing_state_margin = sum(is.na(state_margin)),
-      missing_population = sum(is.na(population)),
-      missing_race = sum(
-        is.na(race_black) |
-          is.na(race_hispanic) |
-          is.na(race_asian) |
-          is.na(race_american_indian) |
-          is.na(race_pacific_islander) |
-          is.na(race_mixed)
-      ),
-      missing_age = sum(
-        is.na(age_18_29) |
-          is.na(age_30_64) |
-          is.na(age_65_plus)
-      ),
-      missing_sex = sum(is.na(sex_female)),
-      missing_education = sum(
-        is.na(edu_high_school) |
-          is.na(edu_some_college) |
-          is.na(edu_bachelors_plus)
-      )
-    )
-  
   
   # Predict county margins
   test_data$predicted_margin <- predict(
@@ -113,7 +85,6 @@ validate_model <- function(model, transform = "none", response_is_change = FALSE
   # Return results
   list(
     model = model,
-    missing_data = missing_data,
     predictions = predictions,
     test_data = test_data,
     metrics = metrics
