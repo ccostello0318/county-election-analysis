@@ -1,15 +1,18 @@
+
 update_state_posterior <- function(
     M_i,
     P_i,
     P_S,
     X_i = NULL,
     w_i = NULL,
+    interaction = FALSE,
     weighted = FALSE,
     parameters = list(
-      alpha = 1.4658,
-      beta = 0.97128,
-      gamma = 0.7921313,
-      sigma = 6.2373467
+      alpha = 1.1908910,
+      beta = 0.9785118,
+      gamma = 0.8975859,
+      delta = -0.0050439,
+      sigma = 5.915
     ),
     priors = list(
       mu_p = 0,
@@ -20,6 +23,7 @@ update_state_posterior <- function(
   beta  <- parameters$beta
   gamma <- parameters$gamma
   sigma <- parameters$sigma
+  delta <- parameters$delta
   
   mu_p  <- priors$mu_p
   tau_p <- priors$tau_p
@@ -30,23 +34,41 @@ update_state_posterior <- function(
     length(P_S) == 1,
     is.numeric(M_i),
     is.numeric(P_i),
+    all(is.finite(M_i)),
+    all(is.finite(P_i)),
     is.finite(P_S),
     is.finite(sigma), sigma > 0,
+    is.finite(mu_p),
     is.finite(tau_p), tau_p > 0
   )
   
   j <- length(M_i)
   
-  # County-specific intercepts
-  a_i <- alpha + P_i * beta - P_S * gamma
+  # County-specific intercept and slope for the
+  # unknown statewide margin.
+  if (interaction) {
+    a_i <- alpha + beta * P_i -
+      gamma * P_S - delta * P_i * P_S
+    
+    b_i <- gamma + delta * P_i
+  } else {
+    a_i <- alpha + beta * P_i - gamma * P_S
+    
+    b_i <- rep(gamma, j)
+  }
   
-  # Add county-level predictor contributions, if provided
+  # Optional additional county-level predictor contributions.
   if (!is.null(X_i)) {
-    stopifnot(length(X_i) == j)
+    stopifnot(
+      length(X_i) == j,
+      is.numeric(X_i),
+      all(is.finite(X_i))
+    )
+    
     a_i <- a_i + X_i
   }
   
-  # Set county weights
+  # Set county weights.
   if (weighted) {
     if (is.null(w_i)) {
       stop("w_i must be provided when weighted = TRUE.")
@@ -59,23 +81,23 @@ update_state_posterior <- function(
       all(w_i > 0)
     )
     
-    # Normalize weights to sum to the number of reporting counties
-    # so the overall precision remains on a similar scale.
+    # Normalize weights to sum to the number of
+    # reporting counties.
     w_i <- w_i * j / sum(w_i)
   } else {
     w_i <- rep(1, j)
   }
   
-  # Posterior precision and variance
+  # Posterior precision and variance.
   posterior_precision <- 1 / tau_p^2 +
-    gamma^2 * sum(w_i) / sigma^2
+    sum(w_i * b_i^2) / sigma^2
   
   posterior_variance <- 1 / posterior_precision
   
-  # Posterior mean
+  # Posterior mean.
   posterior_mean <- posterior_variance * (
     mu_p / tau_p^2 +
-      gamma * sum(w_i * (M_i - a_i)) / sigma^2
+      sum(w_i * b_i * (M_i - a_i)) / sigma^2
   )
   
   posterior_sd <- sqrt(posterior_variance)
@@ -84,91 +106,33 @@ update_state_posterior <- function(
     mean = as.numeric(posterior_mean),
     variance = as.numeric(posterior_variance),
     sd = as.numeric(posterior_sd),
-    lower_95 = as.numeric(posterior_mean - 1.96 * posterior_sd),
-    upper_95 = as.numeric(posterior_mean + 1.96 * posterior_sd),
+    lower_95 = as.numeric(
+      posterior_mean - 1.96 * posterior_sd
+    ),
+    upper_95 = as.numeric(
+      posterior_mean + 1.96 * posterior_sd
+    ),
     n_reporting = j
   )
 }
 
-test_first_county_reporting <- function(
-    county_data,
-    state_name,
-    year,
-    office,
-    parameters = list(
-      alpha = 1.4658,
-      beta = 0.97128,
-      gamma = 0.7921313,
-      sigma = 6.2373467
-    ),
-    priors = list(
-      mu_p = 0,
-      tau_p = 5
-    )
-) {
-  
-  # Filter to the selected election
-  data <- county_data |>
-    filter(
-      state_name == .env$state_name,
-      year == .env$year,
-      office == .env$office,
-      !is.na(.data$margin),
-      !is.na(.data$previous_presidential_margin),
-      !is.na(.data$previous_statewide_presidential_margin)
-    )
-  
-  if (nrow(data) == 0) {
-    stop("No matching county observations found.")
-  }
-  
-  # Calculate one statewide reference margin
-  P_S <- mean(
-    data$previous_statewide_presidential_margin,
-    na.rm = TRUE
-  )
-  
-  # Treat each county independently as the first reported county
-  results <- lapply(seq_len(nrow(data)), function(j) {
-    
-    posterior <- update_state_posterior(
-      M_i = data$margin[j],
-      P_i = data$previous_presidential_margin[j],
-      P_S = P_S,
-      parameters = parameters,
-      priors = priors
-    )
-    
-    true_margin <- data$state_margin[j]
-    
-    data.frame(
-      county_name = data$county_name[j],
-      county_margin = data$margin[j],
-      true_state_margin = true_margin,
-      posterior_mean = posterior$mean,
-      posterior_variance = posterior$variance,
-      posterior_sd = posterior$sd,
-      lower_95 = posterior$lower_95,
-      upper_95 = posterior$upper_95,
-      contains_true_result =
-        true_margin >= posterior$lower_95 &&
-        true_margin <= posterior$upper_95
-    )
-  })
-  
-  bind_rows(results)
-}
 
 
 
 simulate_election_forecasts <- function(
-    county_data, state_name, year, office,
-    weighted = FALSE, n_simulations = 1000,
+    county_data,
+    state_name,
+    year,
+    office,
+    interaction = FALSE,
+    weighted = FALSE,
+    n_simulations = 1000,
     parameters = list(
-      alpha = 1.4658,
-      beta = 0.97128,
-      gamma = 0.7921313,
-      sigma = 6.2373467
+      alpha = 1.1908910,
+      beta = 0.9785118,
+      gamma = 0.8975859,
+      delta = -0.0050439,
+      sigma = 5.915
     ),
     priors = list(mu_p = 0, tau_p = 5)
 ) {
@@ -236,6 +200,7 @@ simulate_election_forecasts <- function(
         P_i = observed$previous_presidential_margin,
         P_S = P_S,
         w_i = w_i,
+        interaction = interaction,
         weighted = weighted,
         parameters = parameters,
         priors = priors
