@@ -750,14 +750,15 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
     pres_results
     )
   
-  # Add previous presidential election margin
-  election_names <- names(election_data)
+  # Add previous presidential election margin and county weight
+  original_election_data <- election_data
+  election_names <- names(original_election_data)
   
   election_data <- lapply(
     election_names,
     function(election_name) {
       
-      data <- election_data[[election_name]]
+      data <- original_election_data[[election_name]]
       
       current_year <- as.numeric(
         strsplit(election_name, " ")[[1]][1]
@@ -768,25 +769,37 @@ get_election_data <- function(csv_urls = c(), csv_files = c()) {
       
       if (length(previous_years) == 0) {
         data$previous_presidential_margin <- NA_real_
+        data$previous_statewide_presidential_margin <- NA_real_
+        data$previous_presidential_county_weight <- NA_real_
         return(data)
       }
       
       previous_year <- max(previous_years)
+      previous_name <- paste(previous_year, "US PRESIDENT")
       
-      previous_presidential <- election_data[[
-        paste(previous_year, "US PRESIDENT")
-      ]]
+      if (!previous_name %in% names(original_election_data)) {
+        data$previous_presidential_margin <- NA_real_
+        data$previous_statewide_presidential_margin <- NA_real_
+        data$previous_presidential_county_weight <- NA_real_
+        return(data)
+      }
+      
+      previous_presidential <- original_election_data[[previous_name]] |>
+        group_by(state_name) |>
+        mutate(
+          previous_presidential_county_weight =
+            total / sum(total, na.rm = TRUE)
+        ) |>
+        ungroup() |>
+        select(
+          fips,
+          previous_presidential_margin = margin,
+          previous_statewide_presidential_margin = state_margin,
+          previous_presidential_county_weight
+        )
       
       data |>
-        left_join(
-          previous_presidential |>
-            select(
-              fips,
-              previous_presidential_margin = margin,
-              previous_statewide_presidential_margin = state_margin
-            ),
-          by = "fips"
-        )
+        left_join(previous_presidential, by = "fips")
     }
   )
   
@@ -920,7 +933,8 @@ combine_results <- function(data_list,
       margin,
       state_margin,
       previous_presidential_margin,
-      previous_statewide_presidential_margin)
+      previous_statewide_presidential_margin,
+      previous_presidential_county_weight)
     
   
   
@@ -999,5 +1013,3 @@ category_characteristics <- function(df) {
 
   return(res)
 }
-
-

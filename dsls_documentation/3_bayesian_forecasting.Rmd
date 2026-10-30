@@ -72,7 +72,7 @@ test_data <- combine_results(
   transform = "none",
   years = 2024
 )|> filter(
-  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
+  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
 )
 ```
 
@@ -108,45 +108,6 @@ small_model_string <- "
     }
   }
 "
-
-full_model_string <- "
-  model {
-    # -------------
-    # Priors
-    # ------------
-  
-    alpha ~ dnorm(0, 1)
-    
-    beta ~ dnorm(0, 1)
-    
-    gamma ~ dnorm(0, 1)
-    
-    for (j in 1:J) {
-      delta[j] ~ dnorm(0, 1)
-    }
-    
-    sigma ~ dgamma(0.1, 0.01)
-    tau <- pow(sigma, -2)
-    
-    # ---------------------
-    # County sampling model
-    # ---------------------
-    
-    for (i in 1:N) {
-    
-      margin[i] ~ dnorm(mu[i], tau)
-      
-      mu[i] <- alpha + 
-               beta * previous_margin[i] +
-               gamma * (state_margin[i] - previous_state_margin[i]) +
-               delta[1] * race_black[i] +
-               delta[2] * race_hispanic[i] +
-               delta[3] * race_other[i] +
-               delta[4] * edu_college[i] +
-               delta[5] * log_10_median_household_income[i]
-    }
-  }
-"
 ```
 
 ```{r data setup}
@@ -155,17 +116,7 @@ data_jags <- list(
   margin = train_data$margin,
   previous_margin = train_data$previous_presidential_margin,
   state_margin = train_data$state_margin,
-  previous_state_margin = train_data$previous_statewide_presidential_margin,
-  race_black = train_data$race_black,
-  race_hispanic = train_data$race_hispanic,
-  race_other = train_data$race_asian +
-               train_data$race_american_indian + 
-               train_data$race_pacific_islander +
-               train_data$race_mixed,
-  edu_college = train_data$edu_some_college +
-                train_data$edu_bachelors_plus,
-  log_10_median_household_income = train_data$log_10_median_household_income,
-  J = 5
+  previous_state_margin = train_data$previous_statewide_presidential_margin
 )
 ```
 
@@ -245,3 +196,284 @@ $$
 S | M_1,\dots, M_j \sim \text{Normal}(\mu_{post}, \tau^2) \hspace{0.1in} \text{where } \hspace{0.1in} \mu_{post} = \tau^2 \left[\frac{\mu_p}{\tau_p^2} + \frac{\gamma}{\sigma^2}\sum_{i=1}^j(M_i - a_i)\right] \text{ and } \tau^2=\left(\frac1{\tau_p^2}+\frac{j\gamma^2}{\sigma^2}\right)^{-1}.
 $$
 Where $M_1, \dots, M_j$ are the results from all $0<j\le n$ fully reporting counties within the state.
+
+### Testing Implementation of this method
+
+Let's attempt a few case studies focusing on this approach. We will focus on competitive elections, since these would be most important to watch on election night.
+
+## Example 1: 2024 U.S. President Pennsylvania Election
+
+In the 2024 election, polling aggregates on average estimated that Donald Trump would win by 0.22\% over Kamala Harris. To account for polling inaccuracy, we will set the prior for state margin's variance to be relatively high.
+
+We can now run a function which tests to see what prediction this model would make given a county reported its results first.
+
+```{r penn 2024}
+test_first_county_reporting(
+  test_data,
+  state_name = "Pennsylvania",
+  year = 2024,
+  office = "US PRESIDENT",
+  priors = list(mu_p = 0.22, tau_p = 5)
+)
+```
+
+In this case, we can see all of these first county estimates do include the true final margin. However, perhaps this is not the most important measure of success. Of course, with a high enough variance, we are likely to capture the true mean.
+
+More importantly, if we report counties in a random order (as an assumption), we can simulate the many different scenarios on election day. Our goal: when can this model call the election? Can it? Is it accurate when it does?
+
+```{r}
+simulate_election_forecasts(
+  test_data,
+  state_name = "Pennsylvania",
+  year = 2024,
+  office = "US PRESIDENT",
+  n_simulations = 200,
+  priors = list(mu_p = 0.22, tau_p = 5)
+)
+```
+
+```{r}
+simulate_election_forecasts(
+  test_data,
+  state_name = "Iowa",
+  year = 2024,
+  office = "US PRESIDENT",
+  n_simulations = 200,
+  priors = list(mu_p = 8, tau_p = 5)
+)
+```
+
+```{r}
+simulate_election_forecasts(
+  test_data,
+  state_name = "New York",
+  year = 2024,
+  office = "US PRESIDENT",
+  n_simulations = 200,
+  priors = list(mu_p = -10, tau_p = 5)
+)
+```
+
+These examples seem to show systematic bias towards the wrong outcome.
+
+Perhaps one problem we can solve can relate to the importance of a county.
+
+### Weighing County Results
+
+Some counties will inherently have a larger impact. In a state where the trends may not be uniform across all counties, it may be tempting average out the trends from all of them to find the statewide swing. This appears to be a faulty assumption. Instead, let's try to weigh the importance. One way to approach this is to either make the variance larger/smaller depending on the proportion of votes that came from that county relative to statewide in the previous Presidential election. While not a perfect estimate for *county importance*, it is a start.
+
+$$
+M_i \sim \text{Normal}(\mu_i, \frac{\sigma^2}{w_i}), \hspace{0.1in} \text{where } w_i = \frac{\text{total county votes}}{\text{total statewide votes}}
+$$
+
+```{r}
+weighted_model_string <- "
+  model {
+    # -------------
+    # Priors
+    # ------------
+
+    alpha ~ dnorm(0, 1)
+
+    beta ~ dnorm(0, 1)
+
+    gamma ~ dnorm(0, 1)
+
+    sigma ~ dgamma(0.1, 0.01)
+    tau <- pow(sigma, -2)
+
+    # ---------------------
+    # County sampling model
+    # ---------------------
+
+    for (i in 1:N) {
+
+      margin[i] ~ dnorm(mu[i], tau * county_weight[i])
+
+      mu[i] <- alpha +
+               beta * previous_margin[i] +
+               gamma * (state_margin[i] - previous_state_margin[i])
+    }
+  }
+"
+```
+
+```{r}
+data_jags <- list(
+  N = nrow(train_data),
+  margin = train_data$margin,
+  previous_margin = train_data$previous_presidential_margin,
+  state_margin = train_data$state_margin,
+  previous_state_margin = train_data$previous_statewide_presidential_margin,
+  county_weight = train_data$previous_presidential_county_weight^2 /
+    mean(train_data$previous_presidential_county_weight^2, na.rm = TRUE)
+)
+```
+
+```{r run JAGS model}
+fit <- run.jags(
+  model = weighted_model_string,
+  data = data_jags,
+  monitor = c(
+    "alpha",
+    "beta",
+    "gamma",
+    "sigma"),
+  n.chains = 2,
+  adapt = 1000,
+  burnin = 5000,
+  sample = 5000,
+  thin = 5
+)
+
+saveRDS(fit, "weighted_county_model_samples.rds")
+
+summary(fit)
+plot(fit)
+
+historical_draws <- as.mcmc(fit)
+
+parameters_median <- apply(
+  as.matrix(historical_draws),
+  2,
+  median
+)
+```
+
+```{r}
+simulate_election_forecasts(
+  test_data,
+  state_name = "Pennsylvania",
+  year = 2024,
+  office = "US PRESIDENT",
+  weighted = TRUE,
+  n_simulations = 50,
+  parameters = list(
+    alpha = parameters_median["alpha"],
+    beta = parameters_median["beta"],
+    gamma = parameters_median["gamma"],
+    sigma = parameters_median["sigma"]
+  ),
+  priors = list(mu_p = 0.22, tau_p = 5)
+)
+```
+
+```{r}
+simulate_election_forecasts(
+  test_data,
+  state_name = "Iowa",
+  year = 2024,
+  office = "US PRESIDENT",
+  weighted = TRUE,
+  n_simulations = 50,
+  parameters = list(
+    alpha = parameters_median["alpha"],
+    beta = parameters_median["beta"],
+    gamma = parameters_median["gamma"],
+    sigma = parameters_median["sigma"]
+  ),
+  priors = list(mu_p = 8, tau_p = 5)
+)
+```
+
+```{r}
+simulate_election_forecasts(
+  test_data,
+  state_name = "New York",
+  year = 2024,
+  office = "US PRESIDENT",
+  weighted = TRUE,
+    parameters = list(
+    alpha = parameters_median["alpha"],
+    beta = parameters_median["beta"],
+    gamma = parameters_median["gamma"],
+    sigma = parameters_median["sigma"]
+  ),
+  n_simulations = 200,
+  priors = list(mu_p = -10, tau_p = 5)
+)
+```
+
+Investigate the interaction term
+
+```{r interaction model}
+interaction_model_string <- "
+  model {
+    # -------------
+    # Priors
+    # ------------
+  
+    alpha ~ dnorm(0, 1)
+    
+    beta ~ dnorm(0, 1)
+    
+    gamma ~ dnorm(0, 1)
+    
+    delta ~ dnorm(0, 1)
+    
+    sigma ~ dgamma(0.1, 0.01)
+    tau <- pow(sigma, -2)
+    
+    # ---------------------
+    # County sampling model
+    # ---------------------
+    
+    for (i in 1:N) {
+    
+      margin[i] ~ dnorm(mu[i], tau)
+      
+      mu[i] <- alpha + 
+               beta * previous_margin[i] +
+               gamma * (state_margin[i] - previous_state_margin[i]) +
+               delta * previous_margin[i] * (state_margin[i] - previous_state_margin[i])
+    }
+  }
+"
+```
+
+```{r data setup}
+data_jags <- list(
+  N = nrow(train_data),
+  margin = train_data$margin,
+  previous_margin = train_data$previous_presidential_margin,
+  state_margin = train_data$state_margin,
+  previous_state_margin = train_data$previous_statewide_presidential_margin
+)
+```
+
+```{r run JAGS model}
+fit <- run.jags(
+  model = interaction_model_string,
+  data = data_jags,
+  monitor = c(
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "sigma"),
+  n.chains = 2,
+  adapt = 1000,
+  burnin = 5000,
+  sample = 500,
+  thin = 10
+)
+
+summary(fit)
+plot(fit)
+```
+
+This passes our diagnostic checks
+- Distribution of parameters are symmetric
+- Autocorrelation is not high for any parameter
+- Samples are not "sticky" (hence, iteration plot explores many possibilites)
+
+Let's now take the posterior draws
+
+```{r posterior draws}
+historical_draws <- as.mcmc(fit)
+
+alpha_draws <- historical_draws[, "alpha"]
+beta_draws <- historical_draws[, "beta"]
+gamma_draws <- historical_draws[, "gamma"]
+sigma_draws <- historical_draws[, "sigma"]
+```
