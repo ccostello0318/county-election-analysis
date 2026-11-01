@@ -480,7 +480,7 @@ plot(fit)
 This passes our diagnostic checks
 - Distribution of parameters are symmetric
 - Autocorrelation is not high for any parameter
-- Samples are not "sticky" (hence, iteration plot explores many possibilites)
+- Samples are not "sticky" (hence, iteration plot explores many possibilities)
 
 Let's now take the posterior draws
 
@@ -490,5 +490,12 @@ historical_draws <- as.mcmc(fit)
 alpha_draws <- historical_draws[, "alpha"]
 beta_draws <- historical_draws[, "beta"]
 gamma_draws <- historical_draws[, "gamma"]
+gamma_draws <- historical_draws[, "delta"]
 sigma_draws <- historical_draws[, "sigma"]
+```
+
+For the final model, we will first save the known information to memory (statewide margin, previous election results, etc.)
+
+```{r}
+test_data |> filter(office == "US PRESIDENT")
 ```
