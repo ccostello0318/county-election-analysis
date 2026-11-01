@@ -64,7 +64,14 @@ train_data <- combine_results(
   years = c(2020:2023)
 )|> filter(
   !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
-)
+) |>
+  drop_na(
+    margin,
+    previous_presidential_margin,
+    state_margin,
+    previous_statewide_presidential_margin,
+    previous_cycle_relative_state_shift
+  )
 
 test_data <- combine_results(
   data_list,
@@ -73,7 +80,14 @@ test_data <- combine_results(
   years = 2024
 )|> filter(
   !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
-)
+) |>
+  drop_na(
+    margin,
+    previous_presidential_margin,
+    state_margin,
+    previous_statewide_presidential_margin,
+    previous_cycle_relative_state_shift
+  )  
 ```
 
 Let
@@ -396,8 +410,8 @@ simulate_election_forecasts(
 
 Investigate the interaction term
 
-```{r interaction model}
-interaction_model_string <- "
+```{r swing model}
+full_model_string <- "
   model {
     # -------------
     # Priors
@@ -425,7 +439,7 @@ interaction_model_string <- "
       mu[i] <- alpha + 
                beta * previous_margin[i] +
                gamma * (state_margin[i] - previous_state_margin[i]) +
-               delta * previous_margin[i] * (state_margin[i] - previous_state_margin[i])
+               delta * previous_cycle_relative_state_shift[i]
     }
   }
 "
@@ -437,13 +451,14 @@ data_jags <- list(
   margin = train_data$margin,
   previous_margin = train_data$previous_presidential_margin,
   state_margin = train_data$state_margin,
-  previous_state_margin = train_data$previous_statewide_presidential_margin
+  previous_state_margin = train_data$previous_statewide_presidential_margin,
+  previous_cycle_relative_state_shift = train_data$previous_cycle_relative_state_shift
 )
 ```
 
 ```{r run JAGS model}
 fit <- run.jags(
-  model = interaction_model_string,
+  model = full_model_string,
   data = data_jags,
   monitor = c(
     "alpha",
@@ -454,7 +469,7 @@ fit <- run.jags(
   n.chains = 2,
   adapt = 1000,
   burnin = 5000,
-  sample = 500,
+  sample = 2000,
   thin = 10
 )
 
