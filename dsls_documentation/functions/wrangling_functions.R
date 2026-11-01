@@ -433,7 +433,7 @@ format_pres_results <- function() {
   
   # Split into years
   
-  for (e_year in c(2016, 2020, 2024)) {
+  for (e_year in c(2012, 2016, 2020, 2024)) {
     name <- paste(e_year, "US PRESIDENT")
     
     pres_list[[name]] <- pres_data |> filter(year == e_year) |>
