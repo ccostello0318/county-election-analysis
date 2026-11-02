@@ -494,8 +494,57 @@ gamma_draws <- historical_draws[, "delta"]
 sigma_draws <- historical_draws[, "sigma"]
 ```
 
-For the final model, we will first save the known information to memory (statewide margin, previous election results, etc.)
+We must find our final parameters that we will use in our model for 2026 predictions.
 
 ```{r}
-test_data |> filter(office == "US PRESIDENT")
+train_data_for_2026 <- combine_results(
+  data_list,
+  use_percent_for_elections = TRUE,
+  transform = "none",
+  years = c(2022:2024)
+)|> filter(
+  !(state_name %in% c("Alaska", "District of Columbia", "Hawaii"))
+) |>
+  drop_na(
+    margin,
+    previous_presidential_margin,
+    state_margin,
+    previous_statewide_presidential_margin,
+    previous_cycle_relative_state_shift
+  )
+```
+
+
+```{r data setup}
+data_jags <- list(
+  N = nrow(train_data_for_2026),
+  margin = train_data_for_2026$margin,
+  previous_margin = train_data_for_2026$previous_presidential_margin,
+  state_margin = train_data_for_2026$state_margin,
+  previous_state_margin = train_data_for_2026$previous_statewide_presidential_margin,
+  previous_cycle_relative_state_shift = train_data_for_2026$previous_cycle_relative_state_shift
+)
+```
+
+```{r run JAGS model}
+fit <- run.jags(
+  model = full_model_string,
+  data = data_jags,
+  monitor = c(
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "sigma"),
+  n.chains = 2,
+  adapt = 1000,
+  burnin = 5000,
+  sample = 10000,
+  thin = 20
+)
+
+summary(fit)
+plot(fit)
+
+saveRDS(fit, "weighted_county_model_samples_2026.rds")
 ```
