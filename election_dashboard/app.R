@@ -1239,6 +1239,13 @@ server <- function(input, output, session) {
       D_i = forecast_data$D_i,
       w_i = forecast_data$w_i,
       weighted = TRUE,
+      parameters = list(
+        alpha = -0.07,
+        beta = 0.95,
+        gamma = 0.88,
+        delta = 0.12,
+        sigma = 4.74
+      ),
       priors = list(
         mu_p = prior$mean,
         tau_p = sqrt(prior$variance)
