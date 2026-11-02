@@ -170,11 +170,11 @@ senate_states <- c(
 )
 
 governor_states <- c(
-  "AL", "AK", "AR", "CA", "CO", "CT", "FL",
-  "GA", "HI", "ID", "IL", "IA", "KS", "ME",
-  "MA", "MI", "MN", "NE", "NV", "NH", "NM",
-  "NY", "OH", "OK", "OR", "PA", "RI", "SC",
-  "SD", "TN", "TX", "VT", "WI", "WY"
+  "AL", "AK", "AR", "AZ", "CA", "CO", "CT", 
+  "FL", "GA", "HI", "ID", "IL", "IA", "KS", 
+  "ME", "MA", "MI", "MN", "NE", "NV", "NH", 
+  "NM", "NY", "OH", "OK", "OR", "PA", "RI", 
+  "SC", "SD", "TN", "TX", "VT", "WI", "WY"
 )
 
 
