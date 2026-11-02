@@ -3,6 +3,11 @@ title: "4_final_implementation"
 output: html_document
 ---
 
+```{r setup}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
+```
+
 # Final Implementation
 
 ## Beyond Bayesian Model
@@ -34,3 +39,9 @@ Unfortunately, this width does not decrease very quickly. However, it can still 
 ### Combining Possible Margin and Bayesian Model
 
 To utilize these findings, we can truncate the distribution of our Bayesian Model to fit within the possible values for statewide margin. This guarantees that as $T_\% \to 100\%$, our model's prediction will approach the true final statewide margin.
+
+### Final application prior setup
+
+```{r}
+
+```
