@@ -402,3 +402,83 @@ simulate_election_forecasts <- function(
     forecast_plot = forecast_plot
   ))
 }
+
+truncate_election_posterior <- function(
+    posterior_mean,
+    posterior_variance,
+    percent_remaining,
+    current_total,
+    current_dem,
+    current_rep
+) {
+  
+  # Convert percentage remaining to a proportion
+  p_remaining <- percent_remaining / 100
+  
+  # Validate inputs
+  if (
+    p_remaining < 0 ||
+    p_remaining >= 1 ||
+    current_total <= 0 ||
+    current_dem < 0 ||
+    current_rep < 0 ||
+    current_dem + current_rep > current_total ||
+    posterior_variance <= 0
+  ) {
+    stop("Invalid inputs.")
+  }
+  
+  # Estimate remaining votes
+  remaining_votes <- current_total *
+    p_remaining / (1 - p_remaining)
+  
+  # Estimate final total votes
+  final_total <- current_total + remaining_votes
+  
+  # Calculate possible statewide margin bounds
+  lower_bound <- 100 * (
+    current_rep - current_dem - remaining_votes
+  ) / final_total
+  
+  upper_bound <- 100 * (
+    current_rep - current_dem + remaining_votes
+  ) / final_total
+  
+  # Convert variance to standard deviation
+  posterior_sd <- sqrt(posterior_variance)
+  
+  # Calculate truncated normal moments
+  a <- (lower_bound - posterior_mean) / posterior_sd
+  b <- (upper_bound - posterior_mean) / posterior_sd
+  
+  Z <- pnorm(b) - pnorm(a)
+  
+  # Handle numerical edge cases
+  if (!is.finite(Z) || Z < 1e-12) {
+    stop("Posterior has negligible probability within feasible bounds.")
+  }
+  
+  phi_a <- dnorm(a)
+  phi_b <- dnorm(b)
+  
+  # Truncated posterior mean
+  truncated_mean <- posterior_mean +
+    posterior_sd * (phi_a - phi_b) / Z
+  
+  # Truncated posterior variance
+  truncated_variance <- posterior_variance * (
+    1 +
+      (a * phi_a - b * phi_b) / Z -
+      ((phi_a - phi_b) / Z)^2
+  )
+  
+  list(
+    mean = truncated_mean,
+    variance = truncated_variance,
+    sd = sqrt(truncated_variance),
+    lower_bound = lower_bound,
+    upper_bound = upper_bound,
+    remaining_votes = remaining_votes,
+    final_total = final_total
+  )
+}
