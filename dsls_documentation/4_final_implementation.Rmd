@@ -42,6 +42,3 @@ To utilize these findings, we can truncate the distribution of our Bayesian Mode
 
 ### Final application prior setup
 
-```{r}
-
-```
