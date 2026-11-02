@@ -4,6 +4,147 @@ library(leaflet)
 library(sf)
 library(dplyr)
 library(urbnmapr)
+library(stringr)
+library(htmltools)
+
+source("../dsls_documentation/functions/wrangling_functions.R")
+source("../dsls_documentation/functions/bayesian_functions.R")
+source("election_dashboard_functions.R")
+
+county_2026_predictors <- prepare_county_2026_predictors(
+  filepath = "../data_list_file_cache.rds"
+)
+
+# ============================================================
+# FEASIBLE POSTERIOR TRUNCATION
+# ============================================================
+
+truncate_election_posterior <- function(
+    posterior_mean,
+    posterior_variance,
+    percent_remaining,
+    current_total,
+    current_dem,
+    current_rep
+) {
+  
+  if (
+    !is.finite(posterior_mean) ||
+    !is.finite(posterior_variance) ||
+    posterior_variance < 0 ||
+    !is.finite(percent_remaining) ||
+    percent_remaining < 0 ||
+    percent_remaining > 100 ||
+    !is.finite(current_total) ||
+    current_total <= 0 ||
+    !is.finite(current_dem) ||
+    !is.finite(current_rep) ||
+    current_dem < 0 ||
+    current_rep < 0 ||
+    current_dem + current_rep > current_total
+  ) {
+    stop("Invalid inputs to truncate_election_posterior().")
+  }
+  
+  current_margin <- 100 * (
+    current_rep - current_dem
+  ) / current_total
+  
+  # No votes remain: the final margin is known exactly.
+  if (percent_remaining == 0) {
+    return(list(
+      mean = current_margin,
+      variance = 0,
+      lower_95 = current_margin,
+      upper_95 = current_margin,
+      lower_bound = current_margin,
+      upper_bound = current_margin
+    ))
+  }
+  
+  # Estimate remaining votes.
+  p_remaining <- percent_remaining / 100
+  
+  remaining_votes <- current_total *
+    p_remaining / (1 - p_remaining)
+  
+  final_total <- current_total + remaining_votes
+  
+  # Calculate mathematically possible statewide margins.
+  lower_bound <- 100 * (
+    current_rep - current_dem - remaining_votes
+  ) / final_total
+  
+  upper_bound <- 100 * (
+    current_rep - current_dem + remaining_votes
+  ) / final_total
+  
+  # Handle a zero-variance posterior.
+  if (posterior_variance == 0) {
+    
+    constrained_mean <- min(
+      max(posterior_mean, lower_bound),
+      upper_bound
+    )
+    
+    return(list(
+      mean = constrained_mean,
+      variance = 0,
+      lower_95 = constrained_mean,
+      upper_95 = constrained_mean,
+      lower_bound = lower_bound,
+      upper_bound = upper_bound
+    ))
+  }
+  
+  posterior_sd <- sqrt(posterior_variance)
+  
+  a <- (lower_bound - posterior_mean) / posterior_sd
+  b <- (upper_bound - posterior_mean) / posterior_sd
+  
+  Z <- pnorm(b) - pnorm(a)
+  
+  if (!is.finite(Z) || Z < 1e-12) {
+    stop("Posterior has negligible probability within feasible bounds.")
+  }
+  
+  phi_a <- dnorm(a)
+  phi_b <- dnorm(b)
+  
+  # Truncated posterior mean.
+  truncated_mean <- posterior_mean +
+    posterior_sd * (phi_a - phi_b) / Z
+  
+  # Truncated posterior variance.
+  truncated_variance <- posterior_variance * (
+    1 +
+      (a * phi_a - b * phi_b) / Z -
+      ((phi_a - phi_b) / Z)^2
+  )
+  
+  truncated_variance <- max(0, truncated_variance)
+  
+  # 95% credible interval of the truncated distribution.
+  lower_95 <- posterior_mean +
+    posterior_sd * qnorm(
+      pnorm(a) + 0.025 * Z
+    )
+  
+  upper_95 <- posterior_mean +
+    posterior_sd * qnorm(
+      pnorm(a) + 0.975 * Z
+    )
+  
+  list(
+    mean = truncated_mean,
+    variance = truncated_variance,
+    lower_95 = lower_95,
+    upper_95 = upper_95,
+    lower_bound = lower_bound,
+    upper_bound = upper_bound
+  )
+}
+
 
 # ============================================================
 # LOAD MAP DATA
@@ -14,6 +155,7 @@ states <- get_urbn_map("states", sf = TRUE) |>
 
 counties <- get_urbn_map("counties", sf = TRUE) |>
   st_transform(4326)
+
 
 # ============================================================
 # STATES INCLUDED IN EACH ELECTION
@@ -34,6 +176,7 @@ governor_states <- c(
   "NY", "OH", "OK", "OR", "PA", "RI", "SC",
   "SD", "TN", "TX", "VT", "WI", "WY"
 )
+
 
 # ============================================================
 # PERSISTENT DATA
@@ -62,6 +205,7 @@ if (is.null(saved_data$county_results)) {
 if (is.null(saved_data$state_reporting)) {
   saved_data$state_reporting <- list()
 }
+
 
 # ============================================================
 # USER INTERFACE
@@ -191,6 +335,44 @@ ui <- fluidPage(
 
       .leaflet-container {
         background: #ffffff;
+      }
+
+      /* County hover tooltip */
+      .county-tooltip {
+        max-width: 350px !important;
+        width: max-content !important;
+        white-space: normal !important;
+        overflow-wrap: break-word;
+        background: white;
+        border: 1px solid #999;
+        border-radius: 4px;
+        padding: 7px;
+        box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      }
+
+      .vote-totals {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 5px;
+        background: white;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        padding: 9px 5px;
+        margin-bottom: 8px;
+      }
+
+      .vote-total-item {
+        min-width: 0;
+        text-align: center;
+      }
+
+      .vote-total-item .result-label {
+        font-size: 10px;
+      }
+
+      .vote-total-item .result-value {
+        font-size: 14px;
+        overflow-wrap: anywhere;
       }
 
       .shiny-input-container {
@@ -413,15 +595,25 @@ ui <- fluidPage(
       
       hr(),
       
+      div(
+        class = "section-heading",
+        "Current Results"
+      ),
+      
       uiOutput("results_summary"),
       
+      hr(),
+      
       div(
-        class = "small-note",
-        "Results are projections based on the county data entered in this application. They are not a live official election feed."
-      )
+        class = "section-heading",
+        "Election Forecast"
+      ),
+      
+      uiOutput("forecast_summary")
     )
   )
 )
+
 
 # ============================================================
 # SERVER
@@ -514,6 +706,7 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
   # SELECTED STATE COUNTIES
   # ----------------------------------------------------------
@@ -532,6 +725,7 @@ server <- function(input, output, session) {
       arrange(county_name)
     
   })
+  
   
   # ----------------------------------------------------------
   # LOAD STATE PRIOR
@@ -568,6 +762,7 @@ server <- function(input, output, session) {
     ignoreInit = TRUE
   )
   
+  
   # ----------------------------------------------------------
   # SAVE STATE PRIOR
   # ----------------------------------------------------------
@@ -596,6 +791,7 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
   # LOAD STATE REPORTING ESTIMATE
   # ----------------------------------------------------------
@@ -617,6 +813,7 @@ server <- function(input, output, session) {
     },
     ignoreInit = TRUE
   )
+  
   
   # ----------------------------------------------------------
   # SAVE STATE REPORTING ESTIMATE
@@ -644,6 +841,7 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
   # COUNTY SELECTOR
   # ----------------------------------------------------------
@@ -669,6 +867,7 @@ server <- function(input, output, session) {
     
   }, ignoreInit = TRUE)
   
+  
   # ----------------------------------------------------------
   # LOAD SELECTED COUNTY
   # ----------------------------------------------------------
@@ -679,7 +878,12 @@ server <- function(input, output, session) {
       
       req(selected_state(), input$county_select)
       
-      fips <- as.character(input$county_select)
+      fips <- str_pad(
+        as.character(input$county_select),
+        5,
+        "left",
+        "0"
+      )
       
       saved_results <- app_data()$county_results[[state_key()]]
       
@@ -706,9 +910,12 @@ server <- function(input, output, session) {
         reported = result$reported
       ))
       
+      draw_counties()
+      
     },
     ignoreInit = TRUE
   )
+  
   
   # ----------------------------------------------------------
   # COUNTY INPUTS
@@ -721,8 +928,13 @@ server <- function(input, output, session) {
     req(county)
     
     county_name <- state_counties() |>
+      mutate(
+        county_fips = str_pad(
+          as.character(county_fips), 5, "left", "0"
+        )
+      ) |>
       filter(
-        as.character(county_fips) == county$fips
+        county_fips == county$fips
       ) |>
       pull(county_name) |>
       first()
@@ -771,6 +983,7 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
   # SAVED COUNTY RESULTS
   # ----------------------------------------------------------
@@ -782,7 +995,15 @@ server <- function(input, output, session) {
     results <- app_data()$county_results[[state_key()]]
     
     if (is.null(results) || length(results) == 0) {
-      return(data.frame())
+      return(
+        data.frame(
+          county_fips = character(),
+          dem = numeric(),
+          rep = numeric(),
+          total = numeric(),
+          reported = numeric()
+        )
+      )
     }
     
     bind_rows(
@@ -791,7 +1012,9 @@ server <- function(input, output, session) {
         result <- results[[fips]]
         
         data.frame(
-          county_fips = as.character(fips),
+          county_fips = str_pad(
+            as.character(fips), 5, "left", "0"
+          ),
           dem = result$dem,
           rep = result$rep,
           total = result$total,
@@ -802,6 +1025,7 @@ server <- function(input, output, session) {
     )
     
   })
+  
   
   # ----------------------------------------------------------
   # SAVE COUNTY RESULTS
@@ -864,15 +1088,20 @@ server <- function(input, output, session) {
       updated$county_results[[state_key()]] <- list()
     }
     
-    updated$county_results[[state_key()]][[
-      as.character(input$county_select)
-    ]] <- values
+    fips <- str_pad(
+      as.character(input$county_select),
+      5,
+      "left",
+      "0"
+    )
+    
+    updated$county_results[[state_key()]][[fips]] <- values
     
     app_data(updated)
     save_app_data()
     
     county_form(c(
-      list(fips = as.character(input$county_select)),
+      list(fips = fips),
       values
     ))
     
@@ -886,11 +1115,12 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
-  # STATEWIDE PROJECTION
+  # CURRENT STATEWIDE RESULTS
   # ----------------------------------------------------------
   
-  statewide_projection <- reactive({
+  current_results <- reactive({
     
     votes <- saved_county_results()
     
@@ -903,28 +1133,19 @@ server <- function(input, output, session) {
         is.finite(dem),
         is.finite(rep),
         is.finite(total),
-        is.finite(reported),
         dem >= 0,
         rep >= 0,
         total > 0,
-        dem + rep <= total,
-        reported > 0,
-        reported <= 100
-      ) |>
-      mutate(
-        reporting_fraction = reported / 100,
-        projected_dem = dem / reporting_fraction,
-        projected_rep = rep / reporting_fraction,
-        projected_total = total / reporting_fraction
+        dem + rep <= total
       )
     
     if (nrow(votes) == 0) {
       return(NULL)
     }
     
-    total_dem <- sum(votes$projected_dem)
-    total_rep <- sum(votes$projected_rep)
-    total_votes <- sum(votes$projected_total)
+    total_dem <- sum(votes$dem)
+    total_rep <- sum(votes$rep)
+    total_votes <- sum(votes$total)
     
     list(
       dem = total_dem,
@@ -936,23 +1157,146 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
-  # RIGHT SIDEBAR RESULTS
+  # STATE FORECAST
+  # ----------------------------------------------------------
+  
+  state_forecast <- reactive({
+    
+    req(selected_state())
+    
+    votes <- saved_county_results()
+    
+    if (nrow(votes) == 0) return(NULL)
+    
+    votes <- votes |>
+      mutate(
+        county_fips = str_pad(
+          as.character(county_fips), 5, "left", "0"
+        )
+      ) |>
+      filter(
+        is.finite(dem),
+        is.finite(rep),
+        is.finite(total),
+        dem >= 0,
+        rep >= 0,
+        total > 0,
+        dem + rep <= total
+      ) |>
+      mutate(
+        M_i = 100 * (rep - dem) / total
+      )
+    
+    if (nrow(votes) == 0) return(NULL)
+    
+    predictors <- county_2026_predictors |>
+      transmute(
+        county_fips = str_pad(
+          as.character(fips), 5, "left", "0"
+        ),
+        P_i = previous_presidential_margin,
+        P_S = previous_statewide_presidential_margin,
+        D_i = previous_cycle_relative_state_shift,
+        w_i = previous_presidential_county_weight
+      )
+    
+    forecast_data <- votes |>
+      left_join(predictors, by = "county_fips") |>
+      filter(
+        is.finite(M_i),
+        is.finite(P_i),
+        is.finite(P_S),
+        is.finite(D_i),
+        is.finite(w_i),
+        is.finite(reported),
+        reported >= 90,
+        reported <= 100,
+        w_i > 0
+      )
+    
+    if (nrow(forecast_data) == 0) return(NULL)
+    
+    P_S <- unique(forecast_data$P_S)
+    
+    if (length(P_S) != 1) return(NULL)
+    
+    prior <- app_data()$priors[[state_key()]]
+    
+    if (is.null(prior)) {
+      prior <- list(
+        mean = 0,
+        variance = 25
+      )
+    }
+    
+    # Calculate the original Bayesian posterior.
+    forecast <- update_state_posterior(
+      M_i = forecast_data$M_i,
+      P_i = forecast_data$P_i,
+      P_S = P_S,
+      D_i = forecast_data$D_i,
+      w_i = forecast_data$w_i,
+      weighted = TRUE,
+      priors = list(
+        mu_p = prior$mean,
+        tau_p = sqrt(prior$variance)
+      )
+    )
+    
+    # ----------------------------------------------------------
+    # CONSTRAIN FORECAST TO POSSIBLE STATEWIDE MARGINS
+    # ----------------------------------------------------------
+    
+    current <- current_results()
+    
+    if (is.null(current)) return(NULL)
+    
+    state_reported <- app_data()$state_reporting[[state_key()]]
+    
+    if (
+      is.null(state_reported) ||
+      !is.finite(state_reported) ||
+      state_reported < 0 ||
+      state_reported > 100
+    ) {
+      return(NULL)
+    }
+    
+    percent_remaining <- 100 - state_reported
+    
+    constrained_forecast <- truncate_election_posterior(
+      posterior_mean = forecast$mean,
+      posterior_variance = forecast$variance,
+      percent_remaining = percent_remaining,
+      current_total = current$total,
+      current_dem = current$dem,
+      current_rep = current$rep
+    )
+    
+    constrained_forecast$n_reporting <- forecast$n_reporting
+    
+    constrained_forecast
+    
+  })
+  
+  
+  # ----------------------------------------------------------
+  # RIGHT SIDEBAR: CURRENT RESULTS
   # ----------------------------------------------------------
   
   output$results_summary <- renderUI({
     
-    result <- statewide_projection()
+    result <- current_results()
     
     if (is.null(result)) {
-      
       return(
         tags$p(
-          "Enter and save county results to calculate a statewide projection.",
+          "Enter and save county results to display current totals.",
           class = "small-note"
         )
       )
-      
     }
     
     margin_class <- if (result$margin > 0) {
@@ -970,7 +1314,7 @@ server <- function(input, output, session) {
         
         div(
           class = "result-label",
-          "Projected Republican margin"
+          "Current Electoral Margin"
         ),
         
         div(
@@ -980,11 +1324,98 @@ server <- function(input, output, session) {
             sprintf("%.2f", result$margin),
             " pp"
           )
+        )
+      ),
+      
+      div(
+        class = "vote-totals",
+        
+        div(
+          class = "vote-total-item",
+          
+          div(class = "result-label", "Democratic"),
+          
+          div(
+            class = "result-value dem-text",
+            format(round(result$dem), big.mark = ",")
+          )
+        ),
+        
+        div(
+          class = "vote-total-item",
+          
+          div(class = "result-label", "Republican"),
+          
+          div(
+            class = "result-value rep-text",
+            format(round(result$rep), big.mark = ",")
+          )
+        ),
+        
+        div(
+          class = "vote-total-item",
+          
+          div(class = "result-label", "Total"),
+          
+          div(
+            class = "result-value",
+            format(round(result$total), big.mark = ",")
+          )
+        )
+      )
+    )
+    
+  })
+  
+  
+  # ----------------------------------------------------------
+  # ELECTION FORECAST
+  # ----------------------------------------------------------
+  
+  output$forecast_summary <- renderUI({
+    
+    forecast <- state_forecast()
+    
+    if (is.null(forecast)) {
+      return(
+        tags$p(
+          "Enter valid county results with at least 90% reporting and save a statewide reporting estimate to calculate the election forecast.",
+          class = "small-note"
+        )
+      )
+    }
+    
+    margin_class <- if (forecast$mean > 0) {
+      "rep-text"
+    } else if (forecast$mean < 0) {
+      "dem-text"
+    } else {
+      ""
+    }
+    
+    tagList(
+      
+      div(
+        class = "result-card",
+        
+        div(
+          class = "result-label",
+          "Forecast Republican Margin"
+        ),
+        
+        div(
+          class = paste("result-value", margin_class),
+          
+          paste0(
+            if (forecast$mean > 0) "+" else "",
+            sprintf("%.2f", forecast$mean),
+            " pp"
+          )
         ),
         
         div(
           class = "result-detail",
-          "Republican votes minus Democratic votes, as a percentage of projected total votes."
+          "Bayesian posterior constrained by the mathematically possible statewide margins."
         )
       ),
       
@@ -993,60 +1424,29 @@ server <- function(input, output, session) {
         
         div(
           class = "result-label",
-          "Projected Democratic votes"
-        ),
-        
-        div(
-          class = "result-value dem-text",
-          format(round(result$dem), big.mark = ",")
-        )
-      ),
-      
-      div(
-        class = "result-card",
-        
-        div(
-          class = "result-label",
-          "Projected Republican votes"
-        ),
-        
-        div(
-          class = "result-value rep-text",
-          format(round(result$rep), big.mark = ",")
-        )
-      ),
-      
-      div(
-        class = "result-card",
-        
-        div(
-          class = "result-label",
-          "Projected total votes"
+          "95% Credible Interval"
         ),
         
         div(
           class = "result-value",
-          format(round(result$total), big.mark = ",")
+          
+          paste0(
+            sprintf("%.2f", forecast$lower_95),
+            " to ",
+            sprintf("%.2f", forecast$upper_95),
+            " pp"
+          )
         )
       ),
       
       div(
-        class = "result-card",
-        
-        div(
-          class = "result-label",
-          "Counties included"
-        ),
-        
-        div(
-          class = "result-value",
-          result$counties
-        )
+        class = "result-detail",
+        paste("Reporting counties used:", forecast$n_reporting)
       )
-      
     )
     
   })
+  
   
   # ----------------------------------------------------------
   # COLOR BLENDING FUNCTION
@@ -1076,6 +1476,76 @@ server <- function(input, output, session) {
     
   }
   
+  
+  # ----------------------------------------------------------
+  # COUNTY DESCRIPTION
+  # ----------------------------------------------------------
+  
+  describe_county <- function(county) {
+    
+    # County type
+    county_type <- if (
+      is.na(county$county_type) ||
+      county$county_type == ""
+    ) {
+      "unclassified"
+    } else {
+      as.character(county$county_type)
+    }
+    
+    # Race classification
+    if (isTRUE(county$majority_white)) {
+      race <- "majority White"
+    } else if (isTRUE(county$majority_black)) {
+      race <- "majority Black"
+    } else if (isTRUE(county$majority_hispanic)) {
+      race <- "majority Hispanic"
+    } else if (isTRUE(county$majority_american_indian)) {
+      race <- "majority American Indian"
+    } else if (isTRUE(county$plurality_white)) {
+      race <- "plurality White"
+    } else {
+      race <- "no racial majority or White plurality"
+    }
+    
+    # College education classification
+    college_edu <- if (isTRUE(county$majority_college)) {
+      "a majority college-educated population"
+    } else {
+      "no majority college-educated population"
+    }
+    
+    # Previous presidential winner
+    previous_margin <- county$previous_presidential_margin
+    
+    if (is.na(previous_margin)) {
+      previous_result <- "with no available 2024 presidential result"
+    } else if (previous_margin > 0) {
+      previous_result <- paste0(
+        "that voted for Donald Trump by ",
+        sprintf("%.2f", previous_margin),
+        " percentage points in 2024"
+      )
+    } else if (previous_margin < 0) {
+      previous_result <- paste0(
+        "that voted for Kamala Harris by ",
+        sprintf("%.2f", abs(previous_margin)),
+        " percentage points in 2024"
+      )
+    } else {
+      previous_result <- "that was tied in the 2024 presidential election"
+    }
+    
+    paste0(
+      "A ", county_type, " county with ",
+      race, " residents and ",
+      college_edu, ", ",
+      previous_result, "."
+    )
+    
+  }
+  
+  
   # ----------------------------------------------------------
   # BUILD COUNTY MAP DATA
   # ----------------------------------------------------------
@@ -1104,7 +1574,9 @@ server <- function(input, output, session) {
           result <- results[[fips]]
           
           data.frame(
-            county_fips = as.character(fips),
+            county_fips = str_pad(
+              as.character(fips), 5, "left", "0"
+            ),
             dem = result$dem,
             rep = result$rep,
             total = result$total,
@@ -1116,22 +1588,72 @@ server <- function(input, output, session) {
       
     }
     
+    # Normalize county FIPS before joining.
     county_data <- county_data |>
       mutate(
-        county_fips = as.character(county_fips)
+        county_fips = str_pad(
+          as.character(county_fips), 5, "left", "0"
+        )
       ) |>
       left_join(
         result_data,
         by = "county_fips"
       )
     
-    # Determine current leader
     
+    # Attach historical county characteristics.
+    demographic_data <- county_2026_predictors |>
+      mutate(
+        county_fips = str_pad(
+          as.character(fips),
+          width = 5,
+          side = "left",
+          pad = "0"
+        )
+      ) |>
+      select(
+        county_fips,
+        county_type,
+        majority_65_plus,
+        majority_white,
+        majority_black,
+        majority_hispanic,
+        majority_american_indian,
+        plurality_white,
+        majority_college,
+        previous_presidential_margin
+      )
+    
+    county_data <- county_data |>
+      left_join(
+        demographic_data,
+        by = "county_fips"
+      )
+    
+    # Generate demographic descriptions.
+    county_data$county_description <- vapply(
+      seq_len(nrow(county_data)),
+      function(i) {
+        describe_county(
+          as.list(sf::st_drop_geometry(county_data[i, ]))
+        )
+      },
+      character(1)
+    )
+    
+    
+    # Determine current leader.
     county_data$leader <- "None"
     
     has_results <- (
       !is.na(county_data$total) &
-        county_data$total > 0
+        county_data$total > 0 &
+        is.finite(county_data$total) &
+        is.finite(county_data$dem) &
+        is.finite(county_data$rep) &
+        county_data$dem >= 0 &
+        county_data$rep >= 0 &
+        county_data$dem + county_data$rep <= county_data$total
     )
     
     county_data$leader[
@@ -1149,8 +1671,18 @@ server <- function(input, output, session) {
         county_data$dem == county_data$rep
     ] <- "Tie"
     
-    # Base party colors
     
+    # Calculate current county margin.
+    county_data$current_margin <- NA_real_
+    
+    county_data$current_margin[has_results] <-
+      100 * (
+        county_data$rep[has_results] -
+          county_data$dem[has_results]
+      ) / county_data$total[has_results]
+    
+    
+    # Base party colors.
     county_data$base_color <- "#D3D3D3"
     
     county_data$base_color[
@@ -1165,8 +1697,8 @@ server <- function(input, output, session) {
       county_data$leader == "Tie"
     ] <- "#777777"
     
-    # Calculate reporting intensity
     
+    # Calculate reporting intensity.
     county_data$intensity <- 0
     
     valid_reporting <- (
@@ -1182,6 +1714,7 @@ server <- function(input, output, session) {
           county_data$reported[valid_reporting]
         )
       ) / 100
+    
     
     # IMPORTANT: calculate plain character hex colors.
     # Do not use a palette expression inside Leaflet.
@@ -1207,6 +1740,7 @@ server <- function(input, output, session) {
     
   }
   
+  
   # ----------------------------------------------------------
   # DRAW COUNTY MAP
   # ----------------------------------------------------------
@@ -1214,6 +1748,108 @@ server <- function(input, output, session) {
   draw_counties <- function() {
     
     county_map <- get_county_map_data()
+    
+    # Normalize selected county FIPS.
+    selected_fips <- if (is.null(input$county_select)) {
+      NA_character_
+    } else {
+      str_pad(
+        as.character(input$county_select),
+        5,
+        "left",
+        "0"
+      )
+    }
+    
+    county_map <- county_map |>
+      mutate(
+        selected = county_fips == selected_fips
+      )
+    
+    
+    # ----------------------------------------------------------
+    # BUILD COLORED HOVER LABELS
+    # ----------------------------------------------------------
+    
+    hover_labels <- lapply(
+      seq_len(nrow(county_map)),
+      function(i) {
+        
+        county_name <- htmlEscape(
+          as.character(county_map$county_name[i])
+        )
+        
+        county_description <- htmlEscape(
+          as.character(county_map$county_description[i])
+        )
+        
+        leader <- county_map$leader[i]
+        
+        reported <- county_map$reported[i]
+        
+        margin <- county_map$current_margin[i]
+        
+        if (is.na(margin)) {
+          
+          margin_html <- paste0(
+            "<span style='color:#777777;font-weight:bold;'>",
+            "No current results",
+            "</span>"
+          )
+          
+        } else {
+          
+          margin_color <- if (margin > 0) {
+            "#B2182B"
+          } else if (margin < 0) {
+            "#2166AC"
+          } else {
+            "#777777"
+          }
+          
+          margin_text <- paste0(
+            if (margin > 0) "+" else "",
+            sprintf("%.2f", margin),
+            " pp"
+          )
+          
+          margin_html <- paste0(
+            "<span style='color:", margin_color,
+            ";font-weight:bold;'>",
+            margin_text,
+            "</span>"
+          )
+          
+        }
+        
+        reporting_text <- if (
+          is.na(reported)
+        ) {
+          "N/A"
+        } else {
+          paste0(reported, "%")
+        }
+        
+        htmltools::HTML(
+          paste0(
+            "<strong>", county_name, "</strong>",
+            "<br>",
+            county_description,
+            "<br><br>",
+            "<strong>Current Margin:</strong> ",
+            margin_html,
+            "<br>",
+            "<strong>Current Leader:</strong> ",
+            htmlEscape(leader),
+            "<br>",
+            "<strong>Reporting:</strong> ",
+            reporting_text
+          )
+        )
+        
+      }
+    )
+    
     
     leafletProxy("map") |>
       clearShapes() |>
@@ -1223,21 +1859,30 @@ server <- function(input, output, session) {
         
         layerId = ~county_fips,
         
-        label = ~paste0(
-          county_name,
-          " | ",
-          leader,
-          " | Reporting: ",
-          ifelse(
-            is.na(reported),
-            "N/A",
-            paste0(reported, "%")
-          )
+        # One consolidated tooltip per county.
+        label = hover_labels,
+        
+        labelOptions = labelOptions(
+          direction = "auto",
+          textsize = "12px",
+          opacity = 0.95,
+          sticky = TRUE,
+          className = "county-tooltip"
         ),
         
         popup = ~paste0(
-          "<b>", county_name, "</b>",
-          "<br>Leader: ", leader,
+          "<b>", htmlEscape(county_name), "</b>",
+          "<br>Leader: ", htmlEscape(leader),
+          "<br>Current margin: ",
+          ifelse(
+            is.na(current_margin),
+            "No current results",
+            paste0(
+              ifelse(current_margin > 0, "+", ""),
+              sprintf("%.2f", current_margin),
+              " pp"
+            )
+          ),
           "<br>Democratic votes: ",
           ifelse(is.na(dem), 0, dem),
           "<br>Republican votes: ",
@@ -1253,10 +1898,20 @@ server <- function(input, output, session) {
         ),
         
         fillColor = county_map$fill_color,
+        
         fillOpacity = 1,
         
-        color = "#FFFFFF",
-        weight = 1,
+        color = ifelse(
+          county_map$selected,
+          "#FFD700",
+          "#FFFFFF"
+        ),
+        
+        weight = ifelse(
+          county_map$selected,
+          3,
+          1
+        ),
         
         highlightOptions = highlightOptions(
           weight = 2,
@@ -1268,6 +1923,7 @@ server <- function(input, output, session) {
       )
     
   }
+  
   
   # ----------------------------------------------------------
   # DRAW NATIONAL MAP
@@ -1298,14 +1954,7 @@ server <- function(input, output, session) {
         fillOpacity = 1,
         
         color = "#FFFFFF",
-        weight = 1,
-        
-        highlightOptions = highlightOptions(
-          weight = 2,
-          color = "#222222",
-          fillOpacity = 1,
-          bringToFront = TRUE
-        )
+        weight = 1
         
       ) |>
       setView(
@@ -1315,6 +1964,7 @@ server <- function(input, output, session) {
       )
     
   }
+  
   
   # ----------------------------------------------------------
   # INITIAL MAP
@@ -1365,6 +2015,7 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
   # CHANGE ELECTION TYPE
   # ----------------------------------------------------------
@@ -1377,6 +2028,7 @@ server <- function(input, output, session) {
     draw_states()
     
   }, ignoreInit = TRUE)
+  
   
   # ----------------------------------------------------------
   # CLICK STATE
@@ -1432,6 +2084,7 @@ server <- function(input, output, session) {
     
   })
   
+  
   # ----------------------------------------------------------
   # BACK TO NATIONAL MAP
   # ----------------------------------------------------------
@@ -1446,6 +2099,7 @@ server <- function(input, output, session) {
   })
   
 }
+
 
 # ============================================================
 # RUN APP
