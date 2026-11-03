@@ -544,7 +544,15 @@ ui <- fluidPage(
       tags$p(
         class = "small-note",
         "Darker colors indicate a higher estimated county reporting percentage."
-      )
+      ),
+      
+      actionButton(
+        "save_current_election_results",
+        "Save current election results",
+        width = "100%"
+      ),
+      
+      textOutput("snapshot_save_status")
     ),
     
     # --------------------------------------------------------
@@ -630,6 +638,133 @@ server <- function(input, output, session) {
   save_app_data <- function() {
     saveRDS(app_data(), data_file)
   }
+  
+  # ----------------------------------------------------------
+  # SAVE A TIMESTAMPED CSV SNAPSHOT OF ALL CURRENT RESULTS
+  # ----------------------------------------------------------
+  
+  observeEvent(input$save_current_election_results, {
+    
+    current_data <- app_data()
+    county_results <- current_data$county_results
+    
+    if (is.null(county_results) || length(county_results) == 0) {
+      showNotification(
+        "There are no saved county results to export yet.",
+        type = "warning"
+      )
+      output$snapshot_save_status <- renderText({
+        "No saved county results to export."
+      })
+      return()
+    }
+    
+    snapshot_time <- Sys.time()
+    captured_at <- format(
+      snapshot_time,
+      format = "%Y-%m-%d %H:%M:%S %Z"
+    )
+    
+    snapshot_rows <- list()
+    
+    for (key in names(county_results)) {
+      state_results <- county_results[[key]]
+      
+      if (is.null(state_results) || length(state_results) == 0) {
+        next
+      }
+      
+      race_type <- sub("_.*$", "", key)
+      state_code <- sub("^[^_]+_", "", key)
+      state_reported <- current_data$state_reporting[[key]]
+      prior <- current_data$priors[[key]]
+      
+      for (fips in names(state_results)) {
+        result <- state_results[[fips]]
+        
+        snapshot_rows[[length(snapshot_rows) + 1L]] <- data.frame(
+          captured_at = captured_at,
+          race_type = race_type,
+          state_code = state_code,
+          county_fips = str_pad(as.character(fips), 5, "left", "0"),
+          dem = result$dem,
+          rep = result$rep,
+          total = result$total,
+          reported = result$reported,
+          state_reported = if (is.null(state_reported)) NA_real_ else state_reported,
+          prior_mean = if (is.null(prior$mean)) NA_real_ else prior$mean,
+          prior_variance = if (is.null(prior$variance)) NA_real_ else prior$variance,
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+    
+    if (length(snapshot_rows) == 0) {
+      showNotification(
+        "There are no saved county results to export yet.",
+        type = "warning"
+      )
+      output$snapshot_save_status <- renderText({
+        "No saved county results to export."
+      })
+      return()
+    }
+    
+    snapshot <- dplyr::bind_rows(snapshot_rows)
+    
+    tryCatch({
+      # The app runs from ROOT/election_dashboard, so history is local to app.R.
+      history_dir <- file.path(getwd(), "history")
+      if (!dir.exists(history_dir)) {
+        dir.create(history_dir, recursive = TRUE, showWarnings = FALSE)
+      }
+      
+      if (!dir.exists(history_dir)) {
+        stop("Could not create the history directory.")
+      }
+      
+      # Hyphens make the timestamp sortable and easy to parse in the filename.
+      timestamp <- format(snapshot_time, "%Y-%m-%d_%H-%M-%S")
+      filename <- file.path(
+        history_dir,
+        paste0("election_snapshot_", timestamp, ".csv")
+      )
+      
+      # Avoid overwriting a snapshot if the button is clicked twice in one second.
+      suffix <- 1L
+      while (file.exists(filename)) {
+        filename <- file.path(
+          history_dir,
+          paste0("election_snapshot_", timestamp, "_", suffix, ".csv")
+        )
+        suffix <- suffix + 1L
+      }
+      
+      write.csv(snapshot, filename, row.names = FALSE, na = "")
+      output$snapshot_save_status <- renderText({
+        paste0(
+          "Snapshot saved: history/",
+          basename(filename),
+          " (",
+          nrow(snapshot),
+          " county records)"
+        )
+      })
+      showNotification(
+        paste("Current election results saved to", basename(filename)),
+        type = "message"
+      )
+    }, error = function(e) {
+      output$snapshot_save_status <- renderText({
+        paste("Could not save snapshot:", conditionMessage(e))
+      })
+      showNotification(
+        paste("Could not save election snapshot:", conditionMessage(e)),
+        type = "error"
+      )
+    })
+    
+  })
   
   # ----------------------------------------------------------
   # ELECTION TYPE AND STATE
