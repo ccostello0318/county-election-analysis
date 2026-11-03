@@ -55,8 +55,10 @@ truncate_election_posterior <- function(
     return(list(
       mean = current_margin,
       variance = 0,
-      lower_95 = current_margin,
-      upper_95 = current_margin,
+      lower_99 = current_margin,
+      upper_99 = current_margin,
+      republican_win_probability = as.numeric(current_margin > 0) +
+        0.5 * as.numeric(current_margin == 0),
       lower_bound = current_margin,
       upper_bound = current_margin
     ))
@@ -90,8 +92,10 @@ truncate_election_posterior <- function(
     return(list(
       mean = constrained_mean,
       variance = 0,
-      lower_95 = constrained_mean,
-      upper_95 = constrained_mean,
+      lower_99 = constrained_mean,
+      upper_99 = constrained_mean,
+      republican_win_probability = as.numeric(constrained_mean > 0) +
+        0.5 * as.numeric(constrained_mean == 0),
       lower_bound = lower_bound,
       upper_bound = upper_bound
     ))
@@ -124,22 +128,32 @@ truncate_election_posterior <- function(
   
   truncated_variance <- max(0, truncated_variance)
   
-  # 95% credible interval of the truncated distribution.
-  lower_95 <- posterior_mean +
+  # 99% credible interval of the truncated distribution.
+  lower_99 <- posterior_mean +
     posterior_sd * qnorm(
-      pnorm(a) + 0.025 * Z
+      pnorm(a) + 0.005 * Z
     )
   
-  upper_95 <- posterior_mean +
+  upper_99 <- posterior_mean +
     posterior_sd * qnorm(
-      pnorm(a) + 0.975 * Z
+      pnorm(a) + 0.995 * Z
     )
+  
+  # Probability that the final Republican-minus-Democratic margin is positive.
+  republican_win_probability <- if (upper_bound <= 0) {
+    0
+  } else if (lower_bound >= 0) {
+    1
+  } else {
+    (pnorm(b) - pnorm((0 - posterior_mean) / posterior_sd)) / Z
+  }
   
   list(
     mean = truncated_mean,
     variance = truncated_variance,
-    lower_95 = lower_95,
-    upper_95 = upper_95,
+    lower_99 = lower_99,
+    upper_99 = upper_99,
+    republican_win_probability = min(1, max(0, republican_win_probability)),
     lower_bound = lower_bound,
     upper_bound = upper_bound
   )
@@ -1301,9 +1315,44 @@ server <- function(input, output, session) {
     
     req(selected_state())
     
+    # ----------------------------------------------------------
+    # PRIOR-ONLY FORECAST
+    # ----------------------------------------------------------
+    
+    prior <- app_data()$priors[[state_key()]]
+    
+    if (is.null(prior)) {
+      prior <- list(
+        mean = 0,
+        variance = 25
+      )
+    }
+    
+    # The prior is a distribution for the final Republican-minus-
+    # Democratic statewide margin. It is available before any
+    # county results or statewide reporting estimate are entered.
+    prior_sd <- sqrt(prior$variance)
+    
+    prior_forecast <- list(
+      mean = prior$mean,
+      variance = prior$variance,
+      lower_99 = prior$mean + prior_sd * qnorm(0.005),
+      upper_99 = prior$mean + prior_sd * qnorm(0.995),
+      republican_win_probability = if (prior_sd == 0) {
+        as.numeric(prior$mean > 0) +
+          0.5 * as.numeric(prior$mean == 0)
+      } else {
+        pnorm(prior$mean / prior_sd)
+      },
+      n_reporting = 0,
+      is_prior_only = TRUE
+    )
+    
     votes <- saved_county_results()
     
-    if (nrow(votes) == 0) return(NULL)
+    if (is.null(votes) || nrow(votes) == 0) {
+      return(prior_forecast)
+    }
     
     votes <- votes |>
       mutate(
@@ -1324,7 +1373,7 @@ server <- function(input, output, session) {
         M_i = 100 * (rep - dem) / total
       )
     
-    if (nrow(votes) == 0) return(NULL)
+    if (nrow(votes) == 0) return(prior_forecast)
     
     predictors <- county_2026_predictors |>
       transmute(
@@ -1351,22 +1400,13 @@ server <- function(input, output, session) {
         w_i > 0
       )
     
-    if (nrow(forecast_data) == 0) return(NULL)
+    if (nrow(forecast_data) == 0) return(prior_forecast)
     
     P_S <- unique(forecast_data$P_S)
     
-    if (length(P_S) != 1) return(NULL)
+    if (length(P_S) != 1) return(prior_forecast)
     
-    prior <- app_data()$priors[[state_key()]]
-    
-    if (is.null(prior)) {
-      prior <- list(
-        mean = 0,
-        variance = 25
-      )
-    }
-    
-    # Calculate the original Bayesian posterior.
+    # Calculate the Bayesian posterior using reported county results.
     forecast <- update_state_posterior(
       M_i = forecast_data$M_i,
       P_i = forecast_data$P_i,
@@ -1383,17 +1423,15 @@ server <- function(input, output, session) {
       ),
       priors = list(
         mu_p = prior$mean,
-        tau_p = sqrt(prior$variance)
+        tau_p = prior_sd
       )
     )
     
-    # ----------------------------------------------------------
-    # CONSTRAIN FORECAST TO POSSIBLE STATEWIDE MARGINS
-    # ----------------------------------------------------------
-    
+    # Apply feasibility constraints only when current vote totals
+    # and a statewide reporting estimate are both available.
     current <- current_results()
     
-    if (is.null(current)) return(NULL)
+    if (is.null(current)) return(prior_forecast)
     
     state_reported <- app_data()$state_reporting[[state_key()]]
     
@@ -1403,21 +1441,20 @@ server <- function(input, output, session) {
       state_reported < 0 ||
       state_reported > 100
     ) {
-      return(NULL)
+      return(prior_forecast)
     }
-    
-    percent_remaining <- 100 - state_reported
     
     constrained_forecast <- truncate_election_posterior(
       posterior_mean = forecast$mean,
       posterior_variance = forecast$variance,
-      percent_remaining = percent_remaining,
+      percent_remaining = 100 - state_reported,
       current_total = current$total,
       current_dem = current$dem,
       current_rep = current$rep
     )
     
     constrained_forecast$n_reporting <- forecast$n_reporting
+    constrained_forecast$is_prior_only <- FALSE
     
     constrained_forecast
     
@@ -1542,7 +1579,11 @@ server <- function(input, output, session) {
         
         div(
           class = "result-label",
-          "Forecast Republican Margin"
+          if (isTRUE(forecast$is_prior_only)) {
+            "Prior Expected Republican Margin"
+          } else {
+            "Forecast Republican Margin"
+          }
         ),
         
         div(
@@ -1557,7 +1598,11 @@ server <- function(input, output, session) {
         
         div(
           class = "result-detail",
-          "Bayesian posterior constrained by the mathematically possible statewide margins."
+          if (isTRUE(forecast$is_prior_only)) {
+            "Based on the saved state prior only; no county results or statewide reporting estimate are being used."
+          } else {
+            "Bayesian posterior constrained by the mathematically possible statewide margins."
+          }
         )
       ),
       
@@ -1566,24 +1611,72 @@ server <- function(input, output, session) {
         
         div(
           class = "result-label",
-          "95% Credible Interval"
+          "99% Credible Interval"
         ),
         
         div(
           class = "result-value",
           
           paste0(
-            sprintf("%.2f", forecast$lower_95),
+            sprintf("%.2f", forecast$lower_99),
             " to ",
-            sprintf("%.2f", forecast$upper_95),
+            sprintf("%.2f", forecast$upper_99),
             " pp"
           )
         )
       ),
       
       div(
+        class = "result-card",
+        
+        div(
+          class = "result-label",
+          if (forecast$republican_win_probability > 0.5) {
+            "Republican Chance of Winning"
+          } else if (forecast$republican_win_probability < 0.5) {
+            "Democratic Chance of Winning"
+          } else {
+            "Chance of Either Party Winning"
+          }
+        ),
+        
+        div(
+          class = paste(
+            "result-value",
+            if (forecast$republican_win_probability > 0.5) {
+              "rep-text"
+            } else if (forecast$republican_win_probability < 0.5) {
+              "dem-text"
+            } else {
+              ""
+            }
+          ),
+          sprintf(
+            "%.1f%%",
+            100 * max(
+              forecast$republican_win_probability,
+              1 - forecast$republican_win_probability
+            )
+          )
+        ),
+        
+        div(
+          class = "result-detail",
+          if (isTRUE(forecast$is_prior_only)) {
+            "Calculated from the saved prior distribution before incorporating election results."
+          } else {
+            "Calculated from the constrained posterior probability that the final statewide margin favors each party."
+          }
+        )
+      ),
+      
+      div(
         class = "result-detail",
-        paste("Reporting counties used:", forecast$n_reporting)
+        if (isTRUE(forecast$is_prior_only)) {
+          "Prior-only estimate — awaiting sufficient county results and statewide reporting information."
+        } else {
+          paste("Reporting counties used:", forecast$n_reporting)
+        }
       )
     )
     
