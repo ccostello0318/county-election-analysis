@@ -1,0 +1,152 @@
+---
+title: "5_2026_validation"
+output: html_document
+---
+
+```{r setup}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
+```
+
+```{r}
+source("dsls_documentation/functions/wrangling_functions.R")
+source("election_dashboard/election_dashboard_functions.R")
+```
+
+```{r}
+data_2026 <- read.csv("data/election_data/2026/election_results_2026.csv")
+data_2026 <- data_2026 |>
+  mutate(
+    fips = stringr::str_pad(
+      as.character(fips),
+      width = 5,
+      side = "left",
+      pad = "0"
+    )
+  )
+data_2026$diff <- round(data_2026$diff)
+data_2026 <- data_2026 |> rename(total = total.votes, state_margin = state.margin)
+
+ny_data <- prepare_county_2026_predictors() |>
+  right_join(data_2026, by = "fips") |>
+  select(state_name, county_name, fips, year, office, county_type, total, diff, margin, previous_presidential_margin, previous_statewide_presidential_margin, previous_cycle_relative_state_shift, previous_presidential_county_weight, state_margin)
+
+ny_data |>
+  mutate(county_shift = margin - previous_presidential_margin) |>
+  ggplot(aes(x = county_shift)) +
+    geom_boxplot() +
+    facet_wrap(~county_type)
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(sf)
+library(urbnmapr)
+
+# --------------------------------------------------
+# 1. Get New York county boundaries
+# --------------------------------------------------
+
+ny_counties <- urbnmapr::get_urbn_map(
+  map = "counties",
+  sf = TRUE
+) |>
+  filter(state_name == "New York") |>
+  mutate(county_fips = as.character(county_fips))
+
+
+
+# --------------------------------------------------
+# 2. Join election data to county boundaries
+# --------------------------------------------------
+
+ny_map_data <- ny_counties |>
+  left_join(
+    ny_data |>
+      mutate(fips = as.character(fips)),
+    by = join_by(county_fips == fips)
+  )
+
+# --------------------------------------------------
+# 3. Create bubble locations
+# --------------------------------------------------
+
+ny_bubbles <- ny_map_data |>
+  st_point_on_surface()
+
+# --------------------------------------------------
+# 4. Plot
+# --------------------------------------------------
+
+ggplot() +
+
+  # County boundaries
+  geom_sf(
+    data = ny_counties,
+    fill = "grey95",
+    color = "white",
+    linewidth = 0.4
+  ) +
+
+  # County swing bubbles
+  geom_sf(
+    data = ny_bubbles,
+    aes(
+      color = margin - previous_presidential_margin,
+      size = previous_presidential_county_weight
+    ),
+    alpha = 0.8
+  ) +
+
+  # Blue = Democratic swing, Red = Republican swing
+  scale_color_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0,
+    name = "County swing"
+  ) +
+
+  # Bubble size
+  scale_size_continuous(
+    range = c(1, 10),
+    name = "Previous county\nvote weight"
+  ) +
+
+  facet_wrap(~office) +
+
+  labs(
+    title = "New York County Election Swings",
+    subtitle = "Relative change in county margin compared with the previous cycle",
+    caption = "Red = Republican swing | Blue = Democratic swing",
+    x = NULL,
+    y = NULL
+  ) +
+
+  theme_void() +
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      size = 16
+    ),
+    plot.subtitle = element_text(size = 11),
+    strip.text = element_text(
+      face = "bold",
+      size = 12
+    ),
+    legend.position = "right"
+  )
+```
+
+```{r}
+ny_forecasts <- simulate_election_forecasts(
+    county_data = ny_data,
+    state_name = "New York",
+    year = 2026,
+    office = "Governor",
+    weighted = FALSE,
+    n_simulations = 10
+)
+ny_forecasts$summary
+```

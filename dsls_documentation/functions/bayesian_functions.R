@@ -482,3 +482,112 @@ truncate_election_posterior <- function(
     final_total = final_total
   )
 }
+
+
+map_single_county_posteriors <- function(
+    county_data,
+    county_map,
+    weighted = FALSE,
+    parameters = list(
+      alpha = 0.8265446,
+      beta = 0.9667728,
+      gamma = 0.8137602,
+      delta = 0.1564428,
+      sigma = 5.9938532
+    ),
+    priors = list(
+      mu_p = 0,
+      tau_p = 5
+    )
+) {
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(sf)
+  
+  # Ensure only one statewide previous margin is used.
+  state_margins <- unique(
+    na.omit(county_data$previous_statewide_presidential_margin)
+  )
+  
+  if (length(state_margins) != 1) {
+    stop("Expected exactly one previous statewide margin.")
+  }
+  
+  P_S <- state_margins[[1]]
+  
+  # Calculate the posterior using each county individually.
+  posterior_results <- county_data |>
+    rowwise() |>
+    mutate(
+      posterior = list(
+        update_state_posterior(
+          M_i = margin,
+          P_i = previous_presidential_margin,
+          P_S = P_S,
+          D_i = previous_cycle_relative_state_shift,
+          w_i = previous_presidential_county_weight,
+          weighted = weighted,
+          parameters = parameters,
+          priors = priors
+        )
+      )
+    ) |>
+    ungroup() |>
+    unnest_wider(posterior)
+  
+  # Join results to county geometries.
+  map_data <- county_map |>
+    left_join(
+      posterior_results,
+      by = c("state_name", "county_name")
+    )
+  
+  # Posterior mean map.
+  mean_map <- ggplot(map_data) +
+    geom_sf(
+      aes(fill = mean),
+      color = "white",
+      linewidth = 0.3
+    ) +
+    scale_fill_gradient2(
+      low = "blue",
+      mid = "white",
+      high = "red",
+      midpoint = 0,
+      name = "Posterior mean"
+    ) +
+    labs(
+      title = "Posterior Mean from One Reporting County",
+      subtitle = "Each county is evaluated independently",
+      x = NULL,
+      y = NULL
+    ) +
+    theme_void()
+  
+  # Posterior standard deviation map.
+  sd_map <- ggplot(map_data) +
+    geom_sf(
+      aes(fill = sd),
+      color = "white",
+      linewidth = 0.3
+    ) +
+    scale_fill_viridis_c(
+      option = "C",
+      name = "Posterior SD"
+    ) +
+    labs(
+      title = "Posterior Standard Deviation from One Reporting County",
+      subtitle = "Smaller values indicate greater posterior precision",
+      x = NULL,
+      y = NULL
+    ) +
+    theme_void()
+  
+  list(
+    results = posterior_results,
+    mean_map = mean_map,
+    sd_map = sd_map
+  )
+}
+
