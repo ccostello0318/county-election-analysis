@@ -1852,47 +1852,62 @@ add_presidential_shift_predictors <- function(
 
 
 
-audit_election_data <- function(
-    county_data,
-    audit_file = "election_audit.csv"
-) {
+
+
+create_2026_results_csv <- function() {
   
-  # Normalize FIPS codes
-  normalize_fips <- function(x) {
-    x <- trimws(as.character(x))
-    sprintf("%05d", as.integer(as.numeric(x)))
-  }
+  library(dplyr)
+  library(readr)
+  library(stringr)
   
-  # Create a unique key for each election result
-  make_key <- function(data) {
-    paste(
-      data$year,
-      toupper(trimws(data$office)),
-      normalize_fips(data$fips),
-      sep = "|"
-    )
-  }
+  # --------------------------------------------------
+  # 1. Set up output file
+  # --------------------------------------------------
   
-  # Ask for Y/N
-  ask_yes_no <- function(prompt) {
+  output_dir <- "data/election_data/2026"
+  
+  dir.create(
+    output_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+  
+  output_file <- file.path(
+    output_dir,
+    "election_results_2026.csv"
+  )
+  
+  # --------------------------------------------------
+  # 2. Load county information
+  # --------------------------------------------------
+  
+  counties <- urbnmapr::get_urbn_map(
+    map = "counties",
+    sf = TRUE
+  ) |>
+    sf::st_drop_geometry() |>
+    transmute(
+      state = state_name,
+      county = county_name,
+      fips = as.character(county_fips)
+    ) |>
+    distinct() |>
+    arrange(state, county)
+  
+  states <- sort(unique(counties$state))
+  
+  # --------------------------------------------------
+  # 3. Helper functions
+  # --------------------------------------------------
+  
+  get_numeric_input <- function(prompt) {
+    
     repeat {
-      answer <- toupper(trimws(readline(prompt)))
       
-      if (answer %in% c("Y", "N")) {
-        return(answer)
-      }
+      input <- readline(prompt)
+      value <- suppressWarnings(as.numeric(input))
       
-      cat("Please enter Y or N.\n")
-    }
-  }
-  
-  # Ask for a valid number
-  ask_number <- function(prompt) {
-    repeat {
-      answer <- trimws(readline(prompt))
-      value <- suppressWarnings(as.numeric(answer))
-      
-      if (length(value) == 1 && is.finite(value)) {
+      if (!is.na(value) && is.finite(value)) {
         return(value)
       }
       
@@ -1900,281 +1915,172 @@ audit_election_data <- function(
     }
   }
   
-  # Required columns
-  required <- c(
-    "state_name", "county_name", "fips",
-    "year", "office", "total", "diff"
-  )
-  
-  if (!all(required %in% names(county_data))) {
-    stop("county_data is missing required columns.")
-  }
-  
-  # Prepare the initial audit data
-  audit_data <- county_data[, required]
-  
-  audit_data$fips <- normalize_fips(audit_data$fips)
-  audit_data$validated <- FALSE
-  audit_data$corrected <- NA
-  
-  # Check for duplicate election/county combinations
-  if (anyDuplicated(make_key(audit_data))) {
-    stop("Duplicate year/office/FIPS combinations found.")
-  }
-  
-  # Load an existing audit file and preserve previous progress
-  if (file.exists(audit_file)) {
+  get_margin_input <- function(prompt) {
     
-    old_audit <- read.csv(
-      audit_file,
-      colClasses = c(fips = "character"),
-      stringsAsFactors = FALSE
-    )
-    
-    old_audit$fips <- normalize_fips(old_audit$fips)
-    
-    old_keys <- make_key(old_audit)
-    new_keys <- make_key(audit_data)
-    
-    matches <- match(new_keys, old_keys)
-    
-    existing <- !is.na(matches)
-    
-    # Preserve previously validated results
-    validated_matches <- existing &
-      !is.na(old_audit$validated[matches]) &
-      old_audit$validated[matches]
-    
-    audit_data$validated[validated_matches] <-
-      old_audit$validated[matches[validated_matches]]
-    
-    audit_data$corrected[validated_matches] <-
-      old_audit$corrected[matches[validated_matches]]
-    
-    audit_data$total[validated_matches] <-
-      old_audit$total[matches[validated_matches]]
-    
-    audit_data$diff[validated_matches] <-
-      old_audit$diff[matches[validated_matches]]
-    
-    cat(
-      sum(audit_data$validated),
-      "previously validated results recovered.\n"
-    )
-    
-  }
-  
-  # Save initial/recovered audit data
-  write.csv(
-    audit_data,
-    audit_file,
-    row.names = FALSE,
-    na = ""
-  )
-  
-  # Sort in requested order
-  review_order <- order(
-    audit_data$year,
-    audit_data$office,
-    audit_data$state_name,
-    audit_data$county_name,
-    na.last = TRUE
-  )
-  
-  # Review each unvalidated result
-  for (i in review_order) {
-    
-    if (isTRUE(audit_data$validated[i])) {
-      next
-    }
-    
-    cat("\n")
-    cat("==================================================\n")
-    cat(
-      "Election:", audit_data$year[i],
-      audit_data$office[i], "\n"
-    )
-    cat("State:", audit_data$state_name[i], "\n")
-    cat("County:", audit_data$county_name[i], "\n")
-    cat("FIPS:", audit_data$fips[i], "\n")
-    cat("--------------------------------------------------\n")
-    cat("Total:", audit_data$total[i], "\n")
-    cat("Diff (Republican - Democrat):", audit_data$diff[i], "\n")
-    cat("Margin:", audit_data$diff[i] / audit_data$total[i], "\n")
-    cat("==================================================\n")
-    
-    accurate <- ask_yes_no(
-      "Is this election result accurate? (Y/N): "
-    )
-    
-    if (accurate == "Y") {
+    repeat {
       
-      audit_data$corrected[i] <- FALSE
+      value <- get_numeric_input(prompt)
       
-    } else {
-      
-      repeat {
-        
-        cat("\nEnter the corrected result:\n")
-        
-        revised_total <- ask_number("Revised total: ")
-        revised_diff <- ask_number(
-          "Revised diff (Republican - Democrat): "
-        )
-        
-        if (revised_total <= 0) {
-          cat("Total must be greater than zero.\n")
-          next
-        }
-        
-        revised_margin <- revised_diff / revised_total
-        
-        cat("\nProposed correction:\n")
-        cat("Total:", revised_total, "\n")
-        cat("Diff:", revised_diff, "\n")
-        cat("Margin:", revised_margin, "\n")
-        
-        confirmed <- ask_yes_no(
-          "Confirm these revised values? (Y/N): "
-        )
-        
-        if (confirmed == "Y") {
-          break
-        }
-        
-        cat("Please enter the correction again.\n")
+      if (abs(value) <= 100) {
+        return(value)
       }
       
-      audit_data$total[i] <- revised_total
-      audit_data$diff[i] <- revised_diff
-      audit_data$corrected[i] <- TRUE
+      cat("Margin must be between -100% and 100%.\n")
+    }
+  }
+  
+  # --------------------------------------------------
+  # 4. Input state
+  # --------------------------------------------------
+  
+  repeat {
+    
+    state_input <- str_trim(
+      readline("Enter state name: ")
+    )
+    
+    state_match <- which(
+      tolower(states) == tolower(state_input)
+    )
+    
+    if (length(state_match) == 1) {
+      selected_state <- states[state_match]
+      break
     }
     
-    # Mark as validated only after confirmation
-    audit_data$validated[i] <- TRUE
-    
-    # Save immediately after every validated result
-    write.csv(
-      audit_data,
-      audit_file,
-      row.names = FALSE,
-      na = ""
-    )
-    
-    cat("VALIDATED and saved to CSV.\n")
+    cat("State not recognized. Please try again.\n")
   }
   
-  cat("\nAudit complete.\n")
-  cat("Total validated:", sum(audit_data$validated), "\n")
-  cat("Total corrected:", sum(audit_data$corrected %in% TRUE), "\n")
-  cat("Audit file:", normalizePath(audit_file), "\n")
+  # --------------------------------------------------
+  # 5. Input office
+  # --------------------------------------------------
   
-  # Apply confirmed results back to the original data frame
-  original_keys <- make_key(county_data)
-  audit_keys <- make_key(audit_data)
+  repeat {
+    
+    office <- str_trim(
+      readline("Enter office type: ")
+    )
+    
+    if (office != "") break
+    
+    cat("Office type cannot be empty.\n")
+  }
   
-  matches <- match(original_keys, audit_keys)
+  # --------------------------------------------------
+  # 6. Input statewide margin
+  # --------------------------------------------------
   
-  valid_matches <- !is.na(matches) &
-    audit_data$validated[matches]
+  cat("\nState:", selected_state, "\n")
+  cat("Office:", office, "\n\n")
   
-  county_data$total[valid_matches] <-
-    audit_data$total[matches[valid_matches]]
-  
-  county_data$diff[valid_matches] <-
-    audit_data$diff[matches[valid_matches]]
-  
-  county_data$margin[valid_matches] <-
-    county_data$diff[valid_matches] /
-    county_data$total[valid_matches]
-  
-  invisible(list(
-    data = county_data,
-    audit = audit_data,
-    audit_file = audit_file
-  ))
-}
-
-
-generate_election_fixes <- function(
-    audit_file = "election_audit.csv",
-    output_file = "election_data_fixes.txt"
-) {
-  
-  audit_data <- read.csv(
-    audit_file,
-    colClasses = c(fips = "character"),
-    stringsAsFactors = FALSE
+  state_margin <- get_margin_input(
+    "Enter state margin (R - D, %): "
   )
   
-  # Only generate code for validated corrections
-  corrections <- audit_data[
-    !is.na(audit_data$validated) &
-      audit_data$validated &
-      !is.na(audit_data$corrected) &
-      audit_data$corrected,
-  ]
+  # --------------------------------------------------
+  # 7. Get counties for selected state
+  # --------------------------------------------------
   
-  if (nrow(corrections) == 0) {
-    writeLines(
-      "# No validated corrections found.",
-      output_file
-    )
-    
-    cat("No corrections found.\n")
-    return(invisible(NULL))
-  }
-  
-  # Generate code
-  code <- character(0)
-  
-  for (i in seq_len(nrow(corrections))) {
-    
-    row <- corrections[i, ]
-    
-    election_year <- as.character(row$year)
-    office <- as.character(row$office)
-    state <- as.character(row$state_name)
-    county <- as.character(row$county_name)
-    fips <- row$fips
-    
-    fix <- c(
-      sprintf(
-        'if (election_year == "%s" & office == "%s") {',
-        election_year,
-        office
-      ),
-      sprintf("  # %s COUNTY, %s", county, state),
-      sprintf(
-        '  index <- which(data$fips == "%s")',
-        fips
-      ),
-      sprintf(
-        "  data$total[index] <- %s",
-        format(row$total, scientific = FALSE, trim = TRUE)
-      ),
-      sprintf(
-        "  data$diff[index] <- %s",
-        format(row$diff, scientific = FALSE, trim = TRUE)
-      ),
-      "  data$margin[index] <- data$diff[index] / data$total[index]",
-      "}",
-      ""
-    )
-    
-    code <- c(code, fix)
-  }
-  
-  writeLines(code, output_file)
+  state_counties <- counties |>
+    filter(state == selected_state) |>
+    arrange(county)
   
   cat(
-    nrow(corrections),
-    "corrections written to:",
-    normalizePath(output_file),
+    "\nEntering results for",
+    nrow(state_counties),
+    "counties in",
+    selected_state,
     "\n"
   )
   
-  invisible(corrections)
+  # --------------------------------------------------
+  # 8. Input county results
+  # --------------------------------------------------
+  
+  for (i in seq_len(nrow(state_counties))) {
+    
+    current_county <- state_counties$county[i]
+    current_fips <- state_counties$fips[i]
+    
+    cat("\n----------------------------------\n")
+    cat("County", i, "of", nrow(state_counties), "\n")
+    cat(current_county, "\n")
+    cat("FIPS:", current_fips, "\n")
+    cat("----------------------------------\n")
+    
+    total_votes <- get_numeric_input("Total votes: ")
+    
+    while (total_votes <= 0) {
+      
+      cat("Total votes must be greater than zero.\n")
+      
+      total_votes <- get_numeric_input("Total votes: ")
+    }
+    
+    margin <- get_margin_input(
+      "County margin (R - D, %): "
+    )
+    
+    # Calculate vote difference
+    diff <- (margin / 100) * total_votes
+    
+    # Create county record
+    new_result <- tibble(
+      state = selected_state,
+      county = current_county,
+      fips = current_fips,
+      office = office,
+      total.votes = total_votes,
+      d.votes = NA_real_,
+      r.votes = NA_real_,
+      diff = diff,
+      margin = margin,
+      state.margin = state_margin,
+      date.added = as.character(Sys.Date())
+    )
+    
+    # Append to existing CSV
+    if (file.exists(output_file)) {
+      
+      existing_results <- read_csv(
+        output_file,
+        col_types = cols(
+          fips = col_character(),
+          date.added = col_character(),
+          .default = col_guess()
+        ),
+        show_col_types = FALSE
+      )
+      
+      updated_results <- bind_rows(
+        existing_results,
+        new_result
+      )
+      
+    } else {
+      
+      updated_results <- new_result
+      
+    }
+    
+    # Save immediately after each county
+    write_csv(updated_results, output_file)
+    
+    cat("Saved:", current_county, "\n")
+  }
+  
+  # --------------------------------------------------
+  # 9. Completion
+  # --------------------------------------------------
+  
+  cat("\n==================================\n")
+  cat("State data entry completed!\n")
+  cat("State:", selected_state, "\n")
+  cat("Office:", office, "\n")
+  cat("Counties entered:", nrow(state_counties), "\n")
+  cat("File:", output_file, "\n")
+  cat("==================================\n")
+  
+  invisible(output_file)
 }
-
 
