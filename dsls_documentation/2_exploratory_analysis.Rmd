@@ -255,10 +255,7 @@ train_data |>
 trained_model <- train_model(margin ~
                       previous_presidential_margin +
                       I(state_margin - previous_statewide_presidential_margin) +
-                      race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
-                      I(edu_some_college + edu_bachelors_plus) +
-                      sex_female +
-                      log_10_median_household_income,
+                      previous_cycle_relative_state_shift,
                       data = train_data
                       )
 
@@ -304,122 +301,156 @@ ggplot(data.frame(res = error_scaled)) +
     )
 ```
 
-From these findings, I will not move forward with an assumption that this model has normal distributed residuals. Instead, it seems to be more effective to assume that we have Cauchy distributed errors.
-
-```{r Cauchy error regression}
-library(cauchyreg)
-
-y <- train_data$margin
-
-x <- model.matrix(
-  ~ previous_presidential_margin +
-    I(state_margin - previous_statewide_presidential_margin) +
-    race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
-    I(edu_some_college + edu_bachelors_plus) +
-    sex_female +
-    log_10_median_household_income,
-  data = train_data
-)[, -1, drop = FALSE]
-
-cauchy_model <- cauchy.reg(y, x)
-
-cauchy_model
-```
-
-
-We should also look at the interaction model. How do the demographics of a county impact the swing with the statewide vote?
-
-```{r interaction}
-trained_model <- train_model(margin ~
-                      previous_presidential_margin +
-                      I(state_margin - previous_statewide_presidential_margin) * (
-                      race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
-                      I(edu_some_college + edu_bachelors_plus) +
-                      sex_female +
-                      log_10_median_household_income),
-                      data = train_data
-                      )
-
-interaction_model <- trained_model$model
-
-summary(interaction_model)
-
-res <- residuals(interaction_model)
-scale_res <- scale(res)
-
-ggplot(data.frame(res = scale_res)) +
-  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
-  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
-  stat_function(fun = dcauchy, args = list(location = 0, scale = 0.5), color = "red") +
-  stat_function(fun = dt, args = list(df = 0.5), color = "green")
-
-validate <- validate_model(interaction_model, transform = "none")
-
-validate
-
-error_scaled <- validate$predictions$error |> scale()
-
-ggplot(data.frame(res = error_scaled)) +
-  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
-  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
-  stat_function(fun = dcauchy, args = list(location = 0, scale = 0.5), color = "red") +
-  stat_function(fun = dt, args = list(df = 0.5), color = "green")
-
-anova(interaction_model, tentative_model)
-```
-
-Use median centered demographic data
-```{r median centered}
-data_list <- readRDS("data_list_file_cache.rds")
-
-train_data <- combine_results(
-  data_list,
-  use_percent_for_elections = TRUE,
-  transform = "median",
-  years = c(2020:2023)
-)|> filter(
-  !(state_name %in% c("Alaska", "Connecticut", "District of Columbia", "Hawaii"))
+```{r}
+df <- data.frame(
+  previous_presidential_county_weight = train_data$previous_presidential_county_weight,
+  residuals = residuals(tentative_model)
 )
 
-trained_model <- train_model(margin ~
-                      previous_presidential_margin +
-                      I(state_margin - previous_statewide_presidential_margin) +
-                      race_black + race_hispanic + I(race_asian + race_american_indian + race_pacific_islander) +
-                      I(edu_some_college + edu_bachelors_plus) +
-                      log_10_median_household_income,
-                      data = train_data
-                      )
+df |> ggplot(aes(x = previous_presidential_county_weight, y = residuals)) +
+  geom_point()
 
-tentative_model <- trained_model$model
+df |>
+  mutate(
+    log_weight = log(previous_presidential_county_weight),
+    squared_residuals = residuals^2
+  ) |>
+  ggplot(aes(x = log_weight, y = squared_residuals)) +
+  geom_point() +
+  geom_smooth(method = "loess")
+```
 
-summary(tentative_model)
 
-res <- residuals(tentative_model)
-scale_res <- scale(res)
+Bootstrap
 
-ggplot(data.frame(res = scale_res)) +
-  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
-  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
+```{r}
+model_formula <- margin ~
+  previous_presidential_margin +
+  I(state_margin - previous_statewide_presidential_margin) +
+  previous_cycle_relative_state_shift
+
+set.seed(0318)
+
+B <- 2000
+
+bootstrap_results <- map_dfr(seq_len(B), function(b) {
+
+  bootstrap_data <- train_data[
+    sample(
+      seq_len(nrow(train_data)),
+      size = nrow(train_data),
+      replace = TRUE
+    ),
+  ]
+
+  model <- lm(
+    model_formula,
+    data = bootstrap_data
+  )
+
+  tibble(
+    replicate = b,
+    term = names(coef(model)),
+    estimate = as.numeric(coef(model))
+  )
+})
+
+
+bootstrap_summary <- bootstrap_results |>
+  group_by(term) |>
+  summarise(
+    mean = mean(estimate),
+    bootstrap_sd = sd(estimate),
+    lower_95 = quantile(estimate, 0.025),
+    upper_95 = quantile(estimate, 0.975),
+    .groups = "drop"
+  )
+
+bootstrap_summary
+
+beta_bootstrap <- bootstrap_results |>
+  pivot_wider(
+    names_from = term,
+    values_from = estimate
+  ) |>
+  arrange(replicate) |>
+  select(-replicate) |>
+  as.matrix()
+
+# Match coefficient order to the test design matrix
+```
+
+```{r}
+mf <- model.frame(
+  model_formula,
+  data = test_data,
+  na.action = na.pass
+)
+
+valid_rows <- complete.cases(mf)
+
+X_test <- model.matrix(
+  model_formula,
+  data = mf[valid_rows, ]
+)
+
+beta_bootstrap <- beta_bootstrap[
+  ,
+  colnames(X_test),
+  drop = FALSE
+]
+
+predictions <- X_test %*% t(beta_bootstrap)
+
+bootstrap_predictions <- as.data.frame(predictions) |>
+  setNames(paste0("bootstrap_", seq_len(ncol(predictions)))) |>
+  mutate(
+    observation = which(valid_rows),
+    true_margin = test_data$margin[valid_rows]
+  ) |>
+  pivot_longer(
+    cols = starts_with("bootstrap_"),
+    names_to = "replicate",
+    values_to = "predicted_margin"
+  )
+
+prediction_ranges <- bootstrap_predictions |>
+  group_by(observation) |>
+  summarise(
+    true_margin = first(true_margin),
+    lower = quantile(predicted_margin, 0.025),
+    median = median(predicted_margin),
+    upper = quantile(predicted_margin, 0.975),
+    min_prediction = min(predicted_margin),
+    max_prediction = max(predicted_margin),
+    .groups = "drop"
+  )
+
+ggplot(prediction_ranges, aes(y = true_margin)) +
+  geom_segment(
+    aes(
+      x = min_prediction,
+      xend = max_prediction,
+      yend = true_margin
+    ),
+    alpha = 0.2
+  ) +
+  geom_point(
+    aes(x = median),
+    size = 0.8,
+    alpha = 0.6
+  ) +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    color = "red",
+    linetype = "dashed"
+  ) +
   labs(
-    title = "Distribution of Scaled Residuals",
-    subtile = "Compared with a standard normal distribution",
-    x = "Scaled residuals",
-    y = "Density"
-    )
-
-validate <- validate_model(tentative_model, transform = "median", response_is_change = FALSE)
-
-validate
-
-error_scaled <- validate$predictions$error |> scale()
-
-ggplot(data.frame(res = error_scaled)) +
-  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
-  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
-  labs(
-    title = "Distribution of Scaled Errors",
-    subtile = "Compared with a standard normal distribution",
-    x = "Scaled errors",
-    y = "Density"
-    )
+    title = "Bootstrap Prediction Stability",
+    subtitle = "Test data: 95% bootstrap intervals and median predictions",
+    x = "Predicted margin",
+    y = "True margin"
+  ) +
+  theme_minimal()
 ```
