@@ -138,6 +138,21 @@ ggplot() +
     legend.position = "right"
   )
 ```
+```{r}
+ny_data |> 
+  filter(state_name == "New York") |> 
+  transmute(county_name = county_name, 
+            swing = margin - previous_presidential_margin, 
+            state_swing = state_margin - previous_statewide_presidential_margin, 
+            county_type = county_type
+            ) |> 
+  group_by(county_type) |> 
+  summarise(num_counties = n(), 
+            avg_swing = mean(swing),
+            state_swing = mean(state_swing)
+            )
+```
+
 
 ```{r}
 ny_forecasts <- simulate_election_forecasts(
