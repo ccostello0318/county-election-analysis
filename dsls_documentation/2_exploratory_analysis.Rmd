@@ -199,9 +199,9 @@ train_data |> mutate(
 Let's look at a tentetive model that accounts for previous electoral history of the county and the relative change in the state's margin.
 
 ```{r}
-trained_model <- train_model(margin ~ 
-                      previous_presidential_margin +
-                      I(state_margin - previous_statewide_presidential_margin),
+trained_model <- train_model(I(margin - previous_presidential_margin) ~ 
+                      I(state_margin - previous_statewide_presidential_margin) +
+                      previous_cycle_relative_state_shift,
                       data = train_data
                       )
 
@@ -216,7 +216,7 @@ ggplot(data.frame(res = scale_res)) +
   geom_histogram(aes(x = res, y = after_stat(count / sum(count)))) +
   stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
   stat_function(fun = dcauchy, args = list(location = 0, scale = 1.2), color = "red") +
-  stat_function(fun = dt, args = list(df = 0.5), color = "green")
+  stat_function(fun = dt, args = list(df = 2), color = "green")
 
 validate_model(tentative_model)
 ```
@@ -303,21 +303,20 @@ ggplot(data.frame(res = error_scaled)) +
 
 ```{r}
 df <- data.frame(
-  previous_presidential_county_weight = train_data$previous_presidential_county_weight,
+  total_votes = train_data$total,
   residuals = residuals(tentative_model)
 )
 
-df |> ggplot(aes(x = previous_presidential_county_weight, y = residuals)) +
+df |> ggplot(aes(x = total_votes, y = residuals)) +
   geom_point()
 
 df |>
   mutate(
-    log_weight = log(previous_presidential_county_weight),
     squared_residuals = residuals^2
   ) |>
-  ggplot(aes(x = log_weight, y = squared_residuals)) +
+  ggplot(aes(x = sqrt(total_votes), y = squared_residuals)) +
   geom_point() +
-  geom_smooth(method = "loess")
+  geom_smooth(method = "lm")
 ```
 
 
