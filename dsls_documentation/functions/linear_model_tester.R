@@ -1,5 +1,10 @@
-train_model <- function(formula, data) {
-  lmodel <- lm(formula, data = data)
+train_model <- function(formula, data, weights = FALSE) {
+  if (weights) {
+    lmodel <- lm(formula, data = data, weights = previous_presidential_county_weight)
+  } else {
+    lmodel <- lm(formula, data = data)
+  }
+  
   
   summary(lmodel)
   
