@@ -319,6 +319,74 @@ df |>
   geom_smooth(method = "lm")
 ```
 
+Weighted Model
+
+```{r}
+trained_model <- train_model(I(margin - previous_presidential_margin) ~
+                      I(state_margin - previous_statewide_presidential_margin) +
+                      previous_cycle_relative_state_shift,
+                      data = train_data,
+                      weights = TRUE
+                      )
+
+tentative_model <- trained_model$model
+
+summary(tentative_model)
+
+residuals <- residuals(tentative_model)
+
+n <- length(residuals)
+df <- 6
+
+theoretical_quantiles <- qt(
+  ppoints(n),
+  df = df
+)
+
+qqplot(
+  theoretical_quantiles,
+  sort(residuals),
+  main = "Q-Q Plot: Residuals vs. t-Distribution",
+  xlab = "Theoretical t Quantiles",
+  ylab = "Sample Residual Quantiles"
+)
+
+abline(
+  a = 0,
+  b = sd(residuals),
+  col = "red",
+  lwd = 2
+)
+```
+```{r}
+val <- validate_model(tentative_model, response_is_change = TRUE)
+
+errors <- val$predictions$error
+errors <- errors[which(!is.na(errors))]
+
+n <- length(errors)
+df <- 6
+
+theoretical_quantiles <- qt(
+  ppoints(n),
+  df = df
+)
+
+qqplot(
+  theoretical_quantiles,
+  sort(errors),
+  main = "Q-Q Plot: Residuals vs. t-Distribution",
+  xlab = "Theoretical t Quantiles",
+  ylab = "Sample Residual Quantiles"
+)
+
+abline(
+  a = 0,
+  b = sd(errors),
+  col = "red",
+  lwd = 2
+)
+```
 
 Bootstrap
 
