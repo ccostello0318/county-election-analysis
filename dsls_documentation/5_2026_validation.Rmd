@@ -178,3 +178,68 @@ ny_forecasts <- simulate_election_forecasts(
 
 ny_forecasts$summary
 ```
+
+```{r}
+simulate_election_forecasts(
+    ny_data,
+    state_name = "Texas",
+    year = 2026,
+    office = "US SENATE",
+    weighted = TRUE,
+    n_simulations = 1,
+    parameters = list(
+        alpha = alpha,
+        beta = beta,
+        gamma = gamma,
+        sigma = sigma
+    ),
+    priors = list(
+        mu_p = -2,
+        tau_p = 5
+    ),
+    t_distr = TRUE,
+    degrees_freedom = 10
+)
+```
+
+```{r}
+evaluate_election_posteriors(
+    ny_data,
+    start_year = 2026,
+    end_year = 2026,
+    weighted = TRUE,
+    parameters = list(
+      alpha = alpha,
+      beta = beta,
+      gamma = gamma,
+      sigma = sigma
+    ),
+    priors = list(
+      mu_p = 0,
+      tau_p = 50
+    ),
+    t_distr = TRUE,
+    degrees_freedom = 10,
+    grid_size = 2001
+)
+
+evaluate_combined_election_posteriors(
+    ny_data,
+    start_year = 2026,
+    end_year = 2026,
+    weighted = TRUE,
+    parameters = list(
+      alpha = alpha,
+      beta = beta,
+      gamma = gamma,
+      sigma = sigma
+    ),
+    priors = list(
+      mu_p = 0,
+      tau_p = 50
+    ),
+    t_distr = TRUE,
+    degrees_freedom = 10,
+    grid_size = 2001
+)
+```
