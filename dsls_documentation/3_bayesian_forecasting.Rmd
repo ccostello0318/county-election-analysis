@@ -12,6 +12,7 @@ knitr::opts_knit$set(root.dir = rprojroot::find_rstudio_root_file())
 
 ```{r functions, warning=FALSE, error=FALSE}
 source("dsls_documentation/functions/wrangling_functions.R")
+source("dsls_documentation/functions/bayesian_functions.R")
 ```
 
 ```{r libraries, warning=FALSE, error=FALSE}
@@ -79,7 +80,7 @@ These weights represent each county's historical share of the statewide vote. Th
 The weighted regression model is
 
 \[
-Y_i = \alpha + \gamma G + \gamma R_i + \epsilon_i,
+Y_i = \alpha + \beta G + \gamma R_i + \epsilon_i,
 \]
 
 where the errors have county-specific variances:
@@ -101,13 +102,13 @@ Y_i\sim
 with
 
 \[
-\mu_i=\alpha+\gamma G+\gamma R_i.
+\mu_i = \alpha + \beta G + \gamma R_i.
 \]
 
 The parameters are:
 
 - \(\alpha\): expected county swing when statewide swing and relative state shift are zero;
-- \(\gamma\): relationship between statewide swing and county swing;
+- \(\beta\): relationship between statewide swing and county swing;
 - \(\gamma\): relationship between the previous-cycle relative state shift and county swing;
 - \(\sigma\): residual standard deviation.
 
@@ -196,7 +197,7 @@ The model is therefore
 \[
 Y_i \sim
 \operatorname{Normal}\left(
-\alpha + \gamma G_i + \gamma R_i,
+\alpha + \beta G_i + \gamma R_i,
 \frac{\sigma^2}{w_i}
 \right).
 \]
@@ -228,7 +229,7 @@ weighted_swing_model_string <- "
   model {
     # Priors
     alpha ~ dnorm(0, 1)
-    gamma ~ dnorm(0, 1)
+    beta ~ dnorm(0, 1)
     gamma ~ dnorm(0, 1)
 
     sigma ~ dbeta(0.1, 0.01)
@@ -242,7 +243,7 @@ weighted_swing_model_string <- "
       )
 
       mu[i] <- alpha +
-               gamma * state_swing[i] +
+               beta * state_swing[i] +
                gamma * relative_state_shift[i]
     }
   }
@@ -268,7 +269,7 @@ weighted_data_jags <- list(
 weighted_fit <- run.jags(
   model = weighted_swing_model_string,
   data = weighted_data_jags,
-  monitor = c("alpha", "gamma", "gamma", "sigma"),
+  monitor = c("alpha", "beta", "gamma", "sigma"),
   n.chains = 2,
   adapt = 1000,
   burnin = 5000,
@@ -330,7 +331,7 @@ student_t_swing_model_string <- "
   model {
     # Priors
     alpha ~ dnorm(0, 1)
-    gamma ~ dnorm(0, 1)
+    beta ~ dnorm(0, 1)
     gamma ~ dnorm(0, 1)
 
     sigma ~ dbeta(0.1, 0.01)
@@ -345,7 +346,7 @@ student_t_swing_model_string <- "
       )
 
       mu[i] <- alpha +
-               gamma * state_swing[i] +
+               beta * state_swing[i] +
                gamma * relative_state_shift[i]
     }
   }
@@ -371,7 +372,7 @@ student_t_data_jags <- list(
 student_t_fit <- run.jags(
   model = student_t_swing_model_string,
   data = student_t_data_jags,
-  monitor = c("alpha", "gamma", "gamma", "sigma"),
+  monitor = c("alpha", "beta", "gamma", "sigma"),
   n.chains = 2,
   adapt = 1000,
   burnin = 5000,
@@ -436,7 +437,7 @@ simulate_election_forecasts(
     sigma = sigma
   ),
   priors = list(
-    mu_p = -10,
+    mu_p = 2,
     tau_p = 5
   ),
   t_distr = TRUE,
@@ -531,7 +532,7 @@ student_t_data_jags <- list(
 student_t_fit_2026 <- run.jags(
   model = student_t_swing_model_string,
   data = student_t_data_jags,
-  monitor = c("alpha", "gamma", "gamma", "sigma"),
+  monitor = c("alpha", "beta", "gamma", "sigma"),
   n.chains = 2,
   adapt = 1000,
   burnin = 5000,
@@ -539,11 +540,16 @@ student_t_fit_2026 <- run.jags(
   thin = 20
 )
 
-summary(student_t_fit)
-plot(student_t_fit)
-
 saveRDS(
   student_t_fit_2026,
   "student_t_county_swing_model_samples_for_2026.rds"
 )
+```
+
+```{r fit-student-t-read}
+student_t_fit_2026 <- readRDS(
+  "student_t_county_swing_model_samples_for_2026.rds"
+)
+summary(student_t_fit_2026)
+plot(student_t_fit_2026)
 ```
