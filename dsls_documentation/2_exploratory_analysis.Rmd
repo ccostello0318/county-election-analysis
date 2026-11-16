@@ -365,7 +365,7 @@ errors <- val$predictions$error
 errors <- errors[which(!is.na(errors))]
 
 n <- length(errors)
-df <- 6
+df <- 10
 
 theoretical_quantiles <- qt(
   ppoints(n),
