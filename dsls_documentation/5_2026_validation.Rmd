@@ -156,12 +156,25 @@ ny_data |>
 
 ```{r}
 ny_forecasts <- simulate_election_forecasts(
-    county_data = ny_data,
-    state_name = "New York",
-    year = 2026,
-    office = "Governor",
-    weighted = FALSE,
-    n_simulations = 10
+  ny_data,
+  state_name = "New York",
+  year = 2026,
+  office = "Governor",
+  weighted = TRUE,
+  n_simulations = 10,
+  parameters = list(
+    alpha = alpha,
+    beta = beta,
+    gamma = gamma,
+    sigma = sigma
+  ),
+  priors = list(
+    mu_p = -20,
+    tau_p = 5
+  ),
+  t_distr = TRUE,
+  degrees_freedom = 10
 )
+
 ny_forecasts$summary
 ```
