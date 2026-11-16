@@ -182,7 +182,7 @@ ny_forecasts$summary
 ```{r}
 simulate_election_forecasts(
     ny_data,
-    state_name = "Texas",
+    state_name = "Mississippi",
     year = 2026,
     office = "US SENATE",
     weighted = TRUE,
@@ -194,7 +194,7 @@ simulate_election_forecasts(
         sigma = sigma
     ),
     priors = list(
-        mu_p = -2,
+        mu_p = 15,
         tau_p = 5
     ),
     t_distr = TRUE,

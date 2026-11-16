@@ -31,22 +31,22 @@ All margins and swings are measured in percentage points, with positive values r
 
 ## Define county swing
 
-For county \(i\), define its current-cycle swing as
+For county \(i\), define its electoral swing as
 
 \[
-Y_i = M_i - P_i,
+\Delta M_i = M_i - P_i,
 \]
 
 where:
 
-- \(Y_i\) is the county's current-cycle swing;
-- \(M_i\) is the county's current election margin;
+- \(\Delta M_i\) is the county's electoral swing;
+- \(M_i\) is the county's electoral margin;
 - \(P_i\) is the county's previous presidential margin.
 
 Similarly, define the statewide swing as
 
 \[
-G = S - P_S,
+\Delta S = S - P_S,
 \]
 
 where:
@@ -56,8 +56,8 @@ where:
 
 The model uses two predictors:
 
-- \(G\): the current statewide swing relative to the previous presidential election;
-- \(R_i\): `previous_cycle_relative_state_shift`, representing the county's relative shift from the previous election cycle.
+- \(\Delta S\): the current statewide swing relative to the previous presidential election;
+- \(R_i\): `previous_cycle_relative_state_shift`, representing the county's electoral shift over the latest 2 presidential elections relative to the state's shift.
 
 The previous presidential county margin is used to construct the response, rather than being included as a separate predictor.
 
@@ -80,7 +80,7 @@ These weights represent each county's historical share of the statewide vote. Th
 The weighted regression model is
 
 \[
-Y_i = \alpha + \beta G + \gamma R_i + \epsilon_i,
+\Delta M_i = \alpha + \beta \Delta S + \gamma R_i + \epsilon_i,
 \]
 
 where the errors have county-specific variances:
@@ -93,7 +93,7 @@ where the errors have county-specific variances:
 Equivalently, the sampling distribution is
 
 \[
-Y_i\sim
+\Delta M_i\sim
 \operatorname{Normal}\left(
 \mu_i, \frac{\sigma^2}{w_i}
 \right),
@@ -102,7 +102,7 @@ Y_i\sim
 with
 
 \[
-\mu_i = \alpha + \beta G + \gamma R_i.
+\mu_i = \alpha + \beta \Delta S + \gamma R_i.
 \]
 
 The parameters are:
@@ -120,7 +120,7 @@ The county weight \(w_i\) determines the observation's relative precision. In pa
 
 A county with a larger historical vote share therefore receives greater weight in the likelihood.
 
-The statewide swing \(G\) is unknown when forecasting. The historical model estimates the regression parameters from previous elections. The election-night model then treats \(G\) as unknown and updates its distribution as county results become available.
+The statewide swing \(\Delta S\) is unknown when forecasting. The historical model estimates the regression parameters from previous elections. The election-night model then treats \(G\) as unknown and updates its distribution as county results become available.
 
 # Prepare historical and test data
 
@@ -195,7 +195,7 @@ For county \(i\), the precision is
 The model is therefore
 
 \[
-Y_i \sim
+\Delta M_i \sim
 \operatorname{Normal}\left(
 \alpha + \beta G_i + \gamma R_i,
 \frac{\sigma^2}{w_i}
@@ -307,7 +307,7 @@ A Normal likelihood can be sensitive to unusually large county-level swings. A S
 The weighted Student-t model is
 
 \[
-Y_i\sim t_{\nu}\left(
+\Delta M_i\sim t_{\nu}\left(
 \mu_i,\frac{\sigma}{\sqrt{w_i}}
 \right),
 \]
@@ -425,7 +425,7 @@ map_single_county_posteriors(
 ```{r}
 simulate_election_forecasts(
   test_data,
-  state_name = "Florida",
+  state_name = "North Carolina",
   year = 2024,
   office = "US PRESIDENT",
   weighted = TRUE,
@@ -437,7 +437,7 @@ simulate_election_forecasts(
     sigma = sigma
   ),
   priors = list(
-    mu_p = 2,
+    mu_p = 8,
     tau_p = 5
   ),
   t_distr = TRUE,
@@ -528,7 +528,7 @@ student_t_data_jags <- list(
 )
 ```
 
-```{r fit-student-t, eval=FALSE}
+```{r fit-student-t-2026, eval=FALSE}
 student_t_fit_2026 <- run.jags(
   model = student_t_swing_model_string,
   data = student_t_data_jags,
@@ -546,7 +546,7 @@ saveRDS(
 )
 ```
 
-```{r fit-student-t-read}
+```{r fit-student-t-read-2026}
 student_t_fit_2026 <- readRDS(
   "student_t_county_swing_model_samples_for_2026.rds"
 )
