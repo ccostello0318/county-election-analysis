@@ -486,3 +486,64 @@ results <- evaluate_election_posteriors(
 
 results |> arrange(desc(absolute_median_error))
 ```
+
+```{r student-t-data-2026}
+data_2026 <- combine_results(
+  data_list,
+  use_percent_for_elections = TRUE,
+  transform = "none",
+  years = 2022:2024
+) |>
+  filter(
+    !(state_name %in% c(
+      "Alaska",
+      "Connecticut",
+      "District of Columbia",
+      "Hawaii"
+    ))
+  ) |>
+  mutate(
+    county_swing = margin - previous_presidential_margin
+  ) |>
+  drop_na(
+    county_swing,
+    state_margin,
+    previous_statewide_presidential_margin,
+    previous_cycle_relative_state_shift,
+    previous_presidential_county_weight
+  )
+
+student_t_data_jags <- list(
+  N = nrow(data_2026),
+  county_swing = data_2026$county_swing,
+  state_swing = (
+    data_2026$state_margin -
+    data_2026$previous_statewide_presidential_margin
+  ),
+  relative_state_shift =
+    data_2026$previous_cycle_relative_state_shift,
+  county_weight =
+    data_2026$previous_presidential_county_weight
+)
+```
+
+```{r fit-student-t, eval=FALSE}
+student_t_fit_2026 <- run.jags(
+  model = student_t_swing_model_string,
+  data = student_t_data_jags,
+  monitor = c("alpha", "gamma", "gamma", "sigma"),
+  n.chains = 2,
+  adapt = 1000,
+  burnin = 5000,
+  sample = 10000,
+  thin = 20
+)
+
+summary(student_t_fit)
+plot(student_t_fit)
+
+saveRDS(
+  student_t_fit_2026,
+  "student_t_county_swing_model_samples_for_2026.rds"
+)
+```
