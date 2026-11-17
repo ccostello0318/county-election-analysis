@@ -199,7 +199,7 @@ train_data |> mutate(
 Let's look at a tentetive model that accounts for previous electoral history of the county and the relative change in the state's margin.
 
 ```{r}
-trained_model <- train_model(I(margin - previous_presidential_margin) ~ 
+trained_model <- train_model(logit((I(margin - previous_presidential_margin) + 200) / 400) ~ 
                       I(state_margin - previous_statewide_presidential_margin) +
                       previous_cycle_relative_state_shift,
                       data = train_data
@@ -218,7 +218,7 @@ ggplot(data.frame(res = scale_res)) +
   stat_function(fun = dcauchy, args = list(location = 0, scale = 1.2), color = "red") +
   stat_function(fun = dt, args = list(df = 2), color = "green")
 
-validate_model(tentative_model)
+validate_model(tentative_model, response_is_change = TRUE, logit = TRUE)
 ```
 
 The residuals seem to be heavy tailed. Residuals may need to be distributed using a symmetric heavy tailed distribution

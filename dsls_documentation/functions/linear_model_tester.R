@@ -24,7 +24,7 @@ train_model <- function(formula, data, weights = FALSE) {
   ))  
 }
 
-validate_model <- function(model, transform = "none", response_is_change = FALSE) {
+validate_model <- function(model, transform = "none", response_is_change = FALSE, logit = FALSE) {
   
   # Create testing data
   test_data <- combine_results(
@@ -48,6 +48,10 @@ validate_model <- function(model, transform = "none", response_is_change = FALSE
     newdata = test_data,
     type = "response"
   )
+  
+  if (logit == TRUE) {
+    test_data$predicted_margin <- plogis(test_data$predicted_margin) * 400 - 200
+  }
   
   if (response_is_change == TRUE) {
     test_data$predicted_margin <- test_data$predicted_margin + test_data$previous_presidential_margin
