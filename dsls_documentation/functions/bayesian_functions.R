@@ -1,6 +1,39 @@
 library(tidyverse)
 library(urbnmapr)
 library(patchwork)
+library(car)
+
+# County swing is measured in percentage points.
+transform_county_swing <- function(county_swing) {
+  if (
+    !is.numeric(county_swing) ||
+    any(!is.finite(county_swing)) ||
+    any(county_swing <= -200 | county_swing >= 200)
+  ) {
+    stop("County swing must contain finite values strictly between -200 and 200.")
+  }
+  
+  qlogis((county_swing + 200) / 400)
+}
+
+# Coefficients must be re-estimated using the transformed response.
+validate_model_parameters <- function(parameters) {
+  required <- c("alpha", "beta", "gamma", "sigma")
+  if (is.null(parameters) || !is.list(parameters) || !all(required %in% names(parameters))) {
+    stop("Supply re-estimated alpha, beta, gamma, and sigma from the logit-transformed response model.")
+  }
+  values <- unlist(parameters[required], use.names = FALSE)
+  if (
+    !is.numeric(values) ||
+    length(values) != length(required) ||
+    any(!is.finite(values)) ||
+    length(parameters$sigma) != 1 ||
+    parameters$sigma <= 0
+  ) {
+    stop("Model parameters must be finite scalars, and sigma must be positive.")
+  }
+  parameters[required]
+}
 
 update_state_posterior <- function(
     county_margin,
@@ -9,17 +42,14 @@ update_state_posterior <- function(
     previous_cycle_relative_state_shift,
     county_weight = NULL,
     weighted = FALSE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
     )
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   alpha <- parameters$alpha
   beta <- parameters$beta
   gamma <- parameters$gamma
@@ -54,6 +84,7 @@ update_state_posterior <- function(
   
   # County swing is the response.
   county_swing <- county_margin - previous_presidential_margin
+  county_response <- transform_county_swing(county_swing)
   
   # County-specific predictor excluding the unknown statewide swing.
   county_intercept <- alpha +
@@ -84,7 +115,7 @@ update_state_posterior <- function(
   posterior_swing_mean <- posterior_variance * (
     mu_p / tau_p^2 +
       beta * sum(
-        county_weight * (county_swing - county_intercept)
+        county_weight * (county_response - county_intercept)
       ) / sigma^2
   )
   
@@ -114,12 +145,7 @@ update_state_posterior_t <- function(
     previous_cycle_relative_state_shift,
     county_weight = NULL,
     weighted = FALSE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -127,6 +153,8 @@ update_state_posterior_t <- function(
     degrees_freedom = 6,
     grid_size = 5001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   alpha <- parameters$alpha
   beta <- parameters$beta
   gamma <- parameters$gamma
@@ -169,6 +197,7 @@ update_state_posterior_t <- function(
   previous_state_margin <- previous_statewide_presidential_margin
   
   county_swing <- county_margin - previous_presidential_margin
+  county_response <- transform_county_swing(county_swing)
   
   county_intercept <- alpha +
     gamma * previous_cycle_relative_state_shift
@@ -193,7 +222,7 @@ update_state_posterior_t <- function(
   # Construct a grid for statewide swing.
   if (abs(beta) > 1e-10) {
     county_implied_swing <- (
-      county_swing - county_intercept
+      county_response - county_intercept
     ) / beta
     
     grid_lower <- min(
@@ -234,7 +263,7 @@ update_state_posterior_t <- function(
   residual_matrix <- sweep(
     expected_swing,
     2,
-    county_swing,
+    county_response,
     FUN = function(expected, observed) observed - expected
   )
   
@@ -529,9 +558,6 @@ truncate_posterior_to_bounds <- function(
 }
 
 
-library(tidyverse)
-library(urbnmapr)
-library(patchwork)
 
 update_state_posterior <- function(
     county_margin,
@@ -540,17 +566,14 @@ update_state_posterior <- function(
     previous_cycle_relative_state_shift,
     county_weight = NULL,
     weighted = FALSE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
     )
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   alpha <- parameters$alpha
   beta <- parameters$beta
   gamma <- parameters$gamma
@@ -584,6 +607,7 @@ update_state_posterior <- function(
   previous_state_margin <- previous_statewide_presidential_margin
   
   county_swing <- county_margin - previous_presidential_margin
+  county_response <- transform_county_swing(county_swing)
   
   county_intercept <- alpha +
     gamma * previous_cycle_relative_state_shift
@@ -611,7 +635,7 @@ update_state_posterior <- function(
   posterior_swing_mean <- posterior_variance * (
     mu_p / tau_p^2 +
       beta * sum(
-        county_weight * (county_swing - county_intercept)
+        county_weight * (county_response - county_intercept)
       ) / sigma^2
   )
   
@@ -640,12 +664,7 @@ update_state_posterior_t <- function(
     previous_cycle_relative_state_shift,
     county_weight = NULL,
     weighted = FALSE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -653,6 +672,8 @@ update_state_posterior_t <- function(
     degrees_freedom = 6,
     grid_size = 5001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   alpha <- parameters$alpha
   beta <- parameters$beta
   gamma <- parameters$gamma
@@ -695,6 +716,7 @@ update_state_posterior_t <- function(
   previous_state_margin <- previous_statewide_presidential_margin
   
   county_swing <- county_margin - previous_presidential_margin
+  county_response <- transform_county_swing(county_swing)
   
   county_intercept <- alpha +
     gamma * previous_cycle_relative_state_shift
@@ -718,7 +740,7 @@ update_state_posterior_t <- function(
   
   if (abs(beta) > 1e-10) {
     county_implied_swing <- (
-      county_swing - county_intercept
+      county_response - county_intercept
     ) / beta
     
     grid_lower <- min(
@@ -758,7 +780,7 @@ update_state_posterior_t <- function(
   residual_matrix <- sweep(
     expected_swing,
     2,
-    county_swing,
+    county_response,
     FUN = function(expected, observed) observed - expected
   )
   
@@ -1055,12 +1077,7 @@ simulate_election_forecasts <- function(
     office,
     weighted = FALSE,
     n_simulations = 1000,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -1069,6 +1086,8 @@ simulate_election_forecasts <- function(
     degrees_freedom = 6,
     grid_size = 2001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   required <- c(
     "state_name",
@@ -1234,10 +1253,12 @@ simulate_election_forecasts <- function(
   county_swing <- data$margin -
     data$previous_presidential_margin
   
+  county_response <- transform_county_swing(county_swing)
+  
   county_intercept <- alpha +
     gamma * data$previous_cycle_relative_state_shift
   
-  county_residual <- county_swing - county_intercept
+  county_residual <- county_response - county_intercept
   
   base_weights <- if (weighted) {
     data$previous_presidential_county_weight
@@ -1502,12 +1523,7 @@ map_single_county_posteriors <- function(
     year,
     office,
     weighted = FALSE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -1517,6 +1533,8 @@ map_single_county_posteriors <- function(
     grid_size = 2001,
     make_plots = TRUE
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   required_columns <- c(
     "state_name",
@@ -1856,12 +1874,7 @@ evaluate_election_posteriors <- function(
     start_year,
     end_year,
     weighted = TRUE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -1870,6 +1883,8 @@ evaluate_election_posteriors <- function(
     degrees_freedom = 10,
     grid_size = 2001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   data <- county_data |>
     filter(
@@ -1954,12 +1969,7 @@ evaluate_combined_election_posteriors <- function(
     start_year,
     end_year,
     weighted = TRUE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -1968,6 +1978,8 @@ evaluate_combined_election_posteriors <- function(
     degrees_freedom = 10,
     grid_size = 2001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   data <- county_data |>
     filter(
@@ -2152,12 +2164,7 @@ map_single_county_posteriors <- function(
     year,
     office,
     weighted = FALSE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -2167,6 +2174,8 @@ map_single_county_posteriors <- function(
     grid_size = 2001,
     make_plots = TRUE
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   required_columns <- c(
     "state_name",
@@ -2506,12 +2515,7 @@ evaluate_election_posteriors <- function(
     start_year,
     end_year,
     weighted = TRUE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -2520,6 +2524,8 @@ evaluate_election_posteriors <- function(
     degrees_freedom = 10,
     grid_size = 2001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   data <- county_data |>
     filter(
@@ -2604,12 +2610,7 @@ evaluate_combined_election_posteriors <- function(
     start_year,
     end_year,
     weighted = TRUE,
-    parameters = list(
-      alpha = 0.8265446,
-      beta = 0.8137602,
-      gamma = 0.1564428,
-      sigma = 5.9938532
-    ),
+    parameters = NULL,
     priors = list(
       mu_p = 0,
       tau_p = 5
@@ -2618,6 +2619,8 @@ evaluate_combined_election_posteriors <- function(
     degrees_freedom = 10,
     grid_size = 2001
 ) {
+  parameters <- validate_model_parameters(parameters)
+  
   
   data <- county_data |>
     filter(

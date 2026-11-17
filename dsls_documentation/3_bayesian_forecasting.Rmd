@@ -31,46 +31,54 @@ All margins and swings are measured in percentage points, with positive values r
 
 ## Define county swing
 
-For county \(i\), define its electoral swing as
+For county \(i\) in state \(j\), define its electoral swing as
 
 \[
-\Delta M_i = M_i - P_i,
+\Delta M_{i,j} = M_{i,j} - P_{i,j},
 \]
 
 where:
 
-- \(\Delta M_i\) is the county's electoral swing;
-- \(M_i\) is the county's electoral margin;
-- \(P_i\) is the county's previous presidential margin.
+- \(\Delta M_{i,j}\) is the county's electoral swing;
+- \(M_{i,j}\) is the county's electoral margin;
+- \(P_{i,j}\) is the county's previous presidential margin.
 
 Similarly, define the statewide swing as
 
 \[
-\Delta S = S - P_S,
+\Delta S_j = S_j - P_{S,j},
 \]
 
 where:
 
-- \(S\) is the current statewide margin;
-- \(P_S\) is the previous statewide presidential margin.
+- \(S_j\) is the current statewide margin;
+- \(P_{S,j}\) is the previous statewide presidential margin.
 
 The model uses two predictors:
 
-- \(\Delta S\): the current statewide swing relative to the previous presidential election;
-- \(R_i\): `previous_cycle_relative_state_shift`, representing the county's electoral shift over the latest 2 presidential elections relative to the state's shift.
+- \(\Delta S_j\): the current statewide swing relative to the previous presidential election;
+- \(R_{i,j}\): `previous_cycle_relative_state_shift`, representing the county's electoral shift over the latest 2 presidential elections relative to the state's shift.
 
 The previous presidential county margin is used to construct the response, rather than being included as a separate predictor.
+
+## Logit response
+
+We will transform $\Delta M_{i,j}$ such that it has an unrestricted range. Note that the current range of the change in county margin is from -200 to 200. Therefore the following transformation will be used:
+
+$$
+Y_{i,j} = \text{logit}\left(\frac{M_{i,j} + 200}{400}\right)
+$$
 
 ## County weights
 
 Counties contribute different amounts to their statewide election results. A county that accounted for a larger share of the state's vote in the previous presidential election may provide more information about the statewide outcome.
 
-Define the weight for county \(i\) as
+Define the weight for county \(i\) in state \(j\) as
 
 \[
-w_i=
-\frac{\text{previous presidential votes in county }i}
-{\text{previous presidential votes statewide}}.
+w_{i,j}=
+\frac{\text{previous presidential votes in county } i \text{ in state } j}
+{\text{previous presidential votes in state } j}.
 \]
 
 These weights represent each county's historical share of the statewide vote. They are calculated using the previous presidential election and remain fixed throughout the forecasting process.
@@ -80,29 +88,29 @@ These weights represent each county's historical share of the statewide vote. Th
 The weighted regression model is
 
 \[
-\Delta M_i = \alpha + \beta \Delta S + \gamma R_i + \epsilon_i,
+Y_{i,j} = \alpha + \beta \Delta S_j + \gamma R_{i,j} + \epsilon_{i,j},
 \]
 
 where the errors have county-specific variances:
 
 \[
-\epsilon_i\sim
+\epsilon_{i,j}\sim
 \operatorname{Normal}\left(0, \frac{\sigma^2}{w_i}\right).
 \]
 
 Equivalently, the sampling distribution is
 
 \[
-\Delta M_i\sim
+Y_{i,j}\sim
 \operatorname{Normal}\left(
-\mu_i, \frac{\sigma^2}{w_i}
+\mu_{i,j}, \frac{\sigma^2}{w_{i,j}}
 \right),
 \]
 
 with
 
 \[
-\mu_i = \alpha + \beta \Delta S + \gamma R_i.
+\mu_{i,j} = \alpha + \beta \Delta S_j + \gamma R_{i,j}.
 \]
 
 The parameters are:
@@ -112,15 +120,15 @@ The parameters are:
 - \(\gamma\): relationship between the previous-cycle relative state shift and county swing;
 - \(\sigma\): residual standard deviation.
 
-The county weight \(w_i\) determines the observation's relative precision. In particular, the observation precision is
+The county weight \(w_{i,j}\) determines the observation's relative precision. In particular, the observation precision is
 
 \[
-\tau_i=\frac{w_i}{\sigma^2}.
+\tau_i=\frac{w_{i,j}}{\sigma^2}.
 \]
 
 A county with a larger historical vote share therefore receives greater weight in the likelihood.
 
-The statewide swing \(\Delta S\) is unknown when forecasting. The historical model estimates the regression parameters from previous elections. The election-night model then treats \(G\) as unknown and updates its distribution as county results become available.
+The statewide swing \(\Delta S_j\) is unknown when forecasting. The historical model estimates the regression parameters from previous elections. The election-night model then treats \(\Delta S_j\) as unknown and updates its distribution as county results become available.
 
 # Prepare historical and test data
 
@@ -186,19 +194,19 @@ test_data <- combine_results(
 
 The historical model uses a weighted Normal likelihood. JAGS parameterizes the Normal distribution using precision, which is the reciprocal of variance.
 
-For county \(i\), the precision is
+For county \(i\) of state \(j\), the precision is
 
 \[
-\tau_i=\frac{w_i}{\sigma^2}.
+\tau_{i,j}=\frac{w_{i,j}}{\sigma^2}.
 \]
 
 The model is therefore
 
 \[
-\Delta M_i \sim
+Y_{i,j} \sim
 \operatorname{Normal}\left(
-\alpha + \beta G_i + \gamma R_i,
-\frac{\sigma^2}{w_i}
+\alpha + \beta \Delta S_j + \gamma R_{i,j},
+\frac{\sigma^2}{w_{i,j}}
 \right).
 \]
 
@@ -237,7 +245,7 @@ weighted_swing_model_string <- "
 
     # County-level sampling model
     for (i in 1:N) {
-      county_swing[i] ~ dnorm(
+      logit_county_swing[i] ~ dnorm(
         mu[i],
         tau * county_weight[i]
       )
@@ -254,6 +262,7 @@ weighted_swing_model_string <- "
 weighted_data_jags <- list(
   N = nrow(train_data),
   county_swing = train_data$county_swing,
+  logit_county_swing = logit((train_data$county_swing + 200) / 400),
   state_swing = (
     train_data$state_margin -
     train_data$previous_statewide_presidential_margin
@@ -307,23 +316,23 @@ A Normal likelihood can be sensitive to unusually large county-level swings. A S
 The weighted Student-t model is
 
 \[
-\Delta M_i\sim t_{\nu}\left(
-\mu_i,\frac{\sigma}{\sqrt{w_i}}
+Y_{i,j}\sim t_{\nu}\left(
+\mu_{i,j},\frac{\sigma}{\sqrt{w_{i,j}}}
 \right),
 \]
 
 where \(\nu\) is the degrees of freedom and
 
 \[
-\mu_i=\alpha+\gamma G_i+\gamma R_i.
+\mu_{i,j}=\alpha + \gamma \Delta S_j+\gamma R_{i,j}.
 \]
 
 The degrees of freedom determine the heaviness of the tails. Smaller values allow for more extreme observations, while larger values approach the Normal distribution.
 
-In JAGS, the second argument to `dt()` is precision. The corresponding precision for county \(i\) is therefore
+In JAGS, the second argument to `dt()` is precision. The corresponding precision for county \(i\) in state \(j\) is therefore
 
 \[
-\tau_i=\frac{w_i}{\sigma^2}.
+\tau_{i,j}=\frac{w_{i,j}}{\sigma^2}.
 \]
 
 ```{r student-t-model}
@@ -339,7 +348,7 @@ student_t_swing_model_string <- "
 
     # County-level sampling model
     for (i in 1:N) {
-      county_swing[i] ~ dt(
+      logit_county_swing[i] ~ dt(
         mu[i],
         tau * county_weight[i],
         10
@@ -357,6 +366,7 @@ student_t_swing_model_string <- "
 student_t_data_jags <- list(
   N = nrow(train_data),
   county_swing = train_data$county_swing,
+  logit_county_swing = logit((train_data$county_swing + 200) / 400),
   state_swing = (
     train_data$state_margin -
     train_data$previous_statewide_presidential_margin
@@ -395,8 +405,8 @@ student_t_fit <- readRDS(
 )
 
 alpha <- median(as.mcmc(student_t_fit)[, "alpha"])
-beta <- median(as.mcmc(student_t_fit)[, "gamma"])
-gamma <- median(as.mcmc(student_t_fit)[, "delta"])
+beta <- median(as.mcmc(student_t_fit)[, "beta"])
+gamma <- median(as.mcmc(student_t_fit)[, "gamma"])
 sigma <- median(as.mcmc(student_t_fit)[, "sigma"])
 ```
 
@@ -425,7 +435,7 @@ map_single_county_posteriors(
 ```{r}
 simulate_election_forecasts(
   test_data,
-  state_name = "North Carolina",
+  state_name = "New York",
   year = 2024,
   office = "US PRESIDENT",
   weighted = TRUE,
@@ -462,6 +472,10 @@ combined_results <- evaluate_combined_election_posteriors(
 )
 
 combined_results |> arrange(desc(absolute_error))
+combined_results |> 
+  ggplot(aes(x = forecast_error)) +
+  geom_boxplot() +
+  labs(title = "Forecast Errors in Forecast when All Counties are Reporting")
 ```
 
 ```{r}
@@ -486,6 +500,10 @@ results <- evaluate_election_posteriors(
 )
 
 results |> arrange(desc(absolute_median_error))
+results |>
+  ggplot(aes(x = absolute_median_error)) +
+  geom_boxplot() +
+  labs(title = "Median Absolute Error of a State's Forecast when any Single County is Reporting")
 ```
 
 ```{r student-t-data-2026}
@@ -517,6 +535,7 @@ data_2026 <- combine_results(
 student_t_data_jags <- list(
   N = nrow(data_2026),
   county_swing = data_2026$county_swing,
+  logit_county_swing = logit((train_data$county_swing + 200) / 400),
   state_swing = (
     data_2026$state_margin -
     data_2026$previous_statewide_presidential_margin
@@ -537,7 +556,7 @@ student_t_fit_2026 <- run.jags(
   adapt = 1000,
   burnin = 5000,
   sample = 10000,
-  thin = 20
+  thin = 2
 )
 
 saveRDS(

@@ -1,3 +1,5 @@
+library(car)
+
 train_model <- function(formula, data, weights = FALSE) {
   if (weights) {
     lmodel <- lm(formula, data = data, weights = previous_presidential_county_weight)

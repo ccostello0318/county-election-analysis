@@ -1,5 +1,5 @@
 ---
-title: "data_wrangling_and_exploration"
+title: "exploratory_analysis"
 author: "Christopher Costello"
 date: "2026-09-14"
 output: html_document
@@ -196,7 +196,7 @@ train_data |> mutate(
 ```
 
 
-Let's look at a tentetive model that accounts for previous electoral history of the county and the relative change in the state's margin.
+Let's look at a tentative model that accounts for previous electoral history of the county and the relative change in the state's margin.
 
 ```{r}
 trained_model <- train_model(logit((I(margin - previous_presidential_margin) + 200) / 400) ~ 
@@ -223,60 +223,6 @@ validate_model(tentative_model, response_is_change = TRUE, logit = TRUE)
 
 The residuals seem to be heavy tailed. Residuals may need to be distributed using a symmetric heavy tailed distribution
 
-Let's try adding all demographics into the model
-
-```{r correlation}
-train_data |>
-  select(
-    starts_with(c("age", "race","sex", "edu")),
-    median_household_income,
-    margin,
-    previous_presidential_margin
-  ) |>
-  cor(use = "pairwise.complete.obs") |>
-  as.data.frame() |>
-  rownames_to_column("var1") |>
-  pivot_longer(-var1, names_to = "var2", values_to = "correlation") |>
-  ggplot(aes(var1, var2, fill = correlation)) +
-  geom_tile() +
-  scale_fill_gradient2(
-    low = "blue", mid = "white", high = "red",
-    midpoint = 0, limits = c(-1, 1)
-  ) +
-  coord_equal() +
-  theme_minimal() +
-  theme(
-    axis.text.x = element_text(angle = 45, hjust = 1)
-  ) +
-  labs(x = NULL, y = NULL, fill = "Correlation")
-```
-
-```{r}
-trained_model <- train_model(margin ~
-                      previous_presidential_margin +
-                      I(state_margin - previous_statewide_presidential_margin) +
-                      previous_cycle_relative_state_shift,
-                      data = train_data
-                      )
-
-tentative_model <- trained_model$model
-
-summary(tentative_model)
-
-res <- residuals(tentative_model)
-scale_res <- scale(res)
-
-ggplot(data.frame(res = scale_res)) +
-  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
-  stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
-  labs(
-    title = "Distribution of Scaled Residuals",
-    subtile = "Compared with a standard normal distribution",
-    x = "Scaled residuals",
-    y = "Density"
-    )
-```
-
 ```{r vif}
 library(car)
 
@@ -284,14 +230,19 @@ vif(tentative_model)
 ```
 
 ```{r validation of county prediction model}
-validate <- validate_model(tentative_model, transform = "none")
+validate <- validate_model(tentative_model, response_is_change = TRUE, logit = TRUE)
 
 validate
 
 error_scaled <- validate$predictions$error |> scale()
 
+qqnorm(validate$predictions$error)
+abline(a = 0, b = 1)
+
+plot(validate$predictions$error ~ validate$predictions$predicted_margin)
+
 ggplot(data.frame(res = error_scaled)) +
-  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 1) +
+  geom_histogram(aes(x = res, y = after_stat(count / sum(count))), binwidth = 0.5) +
   stat_function(fun = dnorm, args = list(mean = 0, sd = 1), color = "blue") +
   labs(
     title = "Distribution of Scaled Errors",
@@ -322,7 +273,7 @@ df |>
 Weighted Model
 
 ```{r}
-trained_model <- train_model(I(margin - previous_presidential_margin) ~
+trained_model <- train_model(logit((I(margin - previous_presidential_margin) + 200) / 400) ~
                       I(state_margin - previous_statewide_presidential_margin) +
                       previous_cycle_relative_state_shift,
                       data = train_data,
@@ -336,7 +287,7 @@ summary(tentative_model)
 residuals <- residuals(tentative_model)
 
 n <- length(residuals)
-df <- 6
+df <- 9
 
 theoretical_quantiles <- qt(
   ppoints(n),
@@ -359,13 +310,13 @@ abline(
 )
 ```
 ```{r}
-val <- validate_model(tentative_model, response_is_change = TRUE)
+val <- validate_model(tentative_model, response_is_change = TRUE, logit = TRUE)
 
 errors <- val$predictions$error
 errors <- errors[which(!is.na(errors))]
 
 n <- length(errors)
-df <- 10
+df <- 9
 
 theoretical_quantiles <- qt(
   ppoints(n),
@@ -380,12 +331,14 @@ qqplot(
   ylab = "Sample Residual Quantiles"
 )
 
+
 abline(
   a = 0,
   b = sd(errors),
   col = "red",
   lwd = 2
 )
+
 ```
 
 Bootstrap
