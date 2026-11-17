@@ -52,6 +52,9 @@ prepare_county_2026_predictors <- function(filepath = "data_list_file_cache.rds"
   
   
   # Calculate each county's swing relative to its state's swing.
+  # This is the untransformed D_i predictor. The logit transformation
+  # applies only to the observed county-swing response in the Bayesian
+  # posterior function; these predictor values stay in percentage points.
   county_swing <- pres_2024 |>
     select(fips, margin_2024, state_margin_2024) |>
     inner_join(

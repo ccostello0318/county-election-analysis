@@ -15,6 +15,14 @@ county_2026_predictors <- prepare_county_2026_predictors(
   filepath = "../data_list_file_cache.rds"
 )
 
+# Re-estimated coefficients for the logit-transformed county-swing model.
+model_parameters <- list(
+  alpha = -0.005298279,
+  beta = 0.009040834,
+  gamma = 0.001364005,
+  sigma = 0.003839593
+)
+
 # ============================================================
 # FEASIBLE POSTERIOR TRUNCATION
 # ============================================================
@@ -470,7 +478,7 @@ ui <- fluidPage(
         
         numericInput(
           "prior_mean",
-          "Prior mean (percentage points)",
+          "Prior mean final statewide margin (percentage points)",
           value = 0,
           step = 0.5
         ),
@@ -564,13 +572,13 @@ ui <- fluidPage(
         class = "small-note",
         "Darker colors indicate a higher estimated county reporting percentage."
       ),
-
+      
       actionButton(
         "save_current_election_results",
         "Save current election results",
         width = "100%"
       ),
-
+      
       textOutput("snapshot_save_status")
     ),
     
@@ -604,7 +612,7 @@ ui <- fluidPage(
         class = "section-heading",
         "Manual State Results"
       ),
-
+      
       numericInput(
         "state_dem",
         "Democratic votes",
@@ -612,7 +620,7 @@ ui <- fluidPage(
         min = 0,
         step = 1
       ),
-
+      
       numericInput(
         "state_rep",
         "Republican votes",
@@ -620,7 +628,7 @@ ui <- fluidPage(
         min = 0,
         step = 1
       ),
-
+      
       numericInput(
         "state_total",
         "Total votes",
@@ -628,7 +636,7 @@ ui <- fluidPage(
         min = 0,
         step = 1
       ),
-
+      
       numericInput(
         "state_reported",
         "Expected votes counted (%)",
@@ -637,7 +645,7 @@ ui <- fluidPage(
         max = 100,
         step = 1
       ),
-
+      
       actionButton(
         "save_state_results",
         "Save state results",
@@ -681,20 +689,20 @@ server <- function(input, output, session) {
   save_app_data <- function() {
     saveRDS(app_data(), data_file)
   }
-
+  
   # ----------------------------------------------------------
   # SAVE A TIMESTAMPED CSV SNAPSHOT OF ALL CURRENT RESULTS
   # ----------------------------------------------------------
-
+  
   observeEvent(input$save_current_election_results, {
-
+    
     current_data <- app_data()
     county_results <- current_data$county_results
-
+    
     manual_state_results <- current_data$state_results
     has_county_results <- !is.null(county_results) && length(county_results) > 0
     has_state_results <- !is.null(manual_state_results) && length(manual_state_results) > 0
-
+    
     if (!has_county_results && !has_state_results) {
       showNotification(
         "There are no saved election results to export yet.",
@@ -705,30 +713,30 @@ server <- function(input, output, session) {
       })
       return()
     }
-
+    
     snapshot_time <- Sys.time()
     captured_at <- format(
       snapshot_time,
       format = "%Y-%m-%d %H:%M:%S %Z"
     )
-
+    
     snapshot_rows <- list()
-
+    
     for (key in names(county_results)) {
       county_state_results <- county_results[[key]]
-
+      
       if (is.null(county_state_results) || length(county_state_results) == 0) {
         next
       }
-
+      
       race_type <- sub("_.*$", "", key)
       state_code <- sub("^[^_]+_", "", key)
       state_reported <- current_data$state_reporting[[key]]
       prior <- current_data$priors[[key]]
-
+      
       for (fips in names(county_state_results)) {
         result <- county_state_results[[fips]]
-
+        
         snapshot_rows[[length(snapshot_rows) + 1L]] <- data.frame(
           captured_at = captured_at,
           record_type = if (identical(as.character(fips), "NA")) "state_manual" else "county",
@@ -746,7 +754,7 @@ server <- function(input, output, session) {
         )
       }
     }
-
+    
     # Older data files may contain statewide results only in state_results.
     # Export those here only when the canonical FIPS="NA" row is absent.
     if (has_state_results) {
@@ -774,7 +782,7 @@ server <- function(input, output, session) {
         )
       }
     }
-
+    
     if (length(snapshot_rows) == 0) {
       showNotification(
         "There are no saved election results to export yet.",
@@ -785,27 +793,27 @@ server <- function(input, output, session) {
       })
       return()
     }
-
+    
     snapshot <- dplyr::bind_rows(snapshot_rows)
-
+    
     tryCatch({
       # The app runs from ROOT/election_dashboard, so history is local to app.R.
       history_dir <- file.path(getwd(), "history")
       if (!dir.exists(history_dir)) {
         dir.create(history_dir, recursive = TRUE, showWarnings = FALSE)
       }
-
+      
       if (!dir.exists(history_dir)) {
         stop("Could not create the history directory.")
       }
-
+      
       # Hyphens make the timestamp sortable and easy to parse in the filename.
       timestamp <- format(snapshot_time, "%Y-%m-%d_%H-%M-%S")
       filename <- file.path(
         history_dir,
         paste0("election_snapshot_", timestamp, ".csv")
       )
-
+      
       # Avoid overwriting a snapshot if the button is clicked twice in one second.
       suffix <- 1L
       while (file.exists(filename)) {
@@ -815,7 +823,7 @@ server <- function(input, output, session) {
         )
         suffix <- suffix + 1L
       }
-
+      
       write.csv(snapshot, filename, row.names = FALSE, na = "")
       output$snapshot_save_status <- renderText({
         paste0(
@@ -839,7 +847,7 @@ server <- function(input, output, session) {
         type = "error"
       )
     })
-
+    
   })
   
   # ----------------------------------------------------------
@@ -1006,49 +1014,49 @@ server <- function(input, output, session) {
   # ----------------------------------------------------------
   # LOAD MANUAL STATE RESULTS
   # ----------------------------------------------------------
-
+  
   observeEvent(
     list(selected_state(), input$race_type),
     {
       req(selected_state())
-
+      
       state_records <- app_data()$county_results[[state_key()]]
       result <- if (!is.null(state_records)) state_records[["NA"]] else NULL
       if (is.null(result)) {
         result <- app_data()$state_results[[state_key()]]
       }
-
+      
       updateNumericInput(session, "state_dem",
-        value = if (is.null(result)) 0 else result$dem)
+                         value = if (is.null(result)) 0 else result$dem)
       updateNumericInput(session, "state_rep",
-        value = if (is.null(result)) 0 else result$rep)
+                         value = if (is.null(result)) 0 else result$rep)
       updateNumericInput(session, "state_total",
-        value = if (is.null(result)) 0 else result$total)
+                         value = if (is.null(result)) 0 else result$total)
       updateNumericInput(session, "state_reported",
-        value = if (is.null(result)) 0 else result$reported)
+                         value = if (is.null(result)) 0 else result$reported)
     },
     ignoreInit = TRUE
   )
-
-
+  
+  
   # ----------------------------------------------------------
   # SAVE MANUAL STATE RESULTS
   # ----------------------------------------------------------
-
+  
   observeEvent(input$save_state_results, {
     req(selected_state())
-
+    
     values <- list(
       dem = input$state_dem,
       rep = input$state_rep,
       total = input$state_total,
       reported = input$state_reported
     )
-
+    
     valid <- all(vapply(values, function(x) {
       length(x) == 1 && !is.null(x) && is.finite(x)
     }, logical(1)))
-
+    
     if (!valid || values$dem < 0 || values$rep < 0 ||
         values$total <= 0 || values$reported < 0 ||
         values$reported > 100 || values$dem + values$rep > values$total) {
@@ -1058,7 +1066,7 @@ server <- function(input, output, session) {
       )
       return()
     }
-
+    
     updated <- app_data()
     # Store statewide results alongside county records, using FIPS "NA"
     # to distinguish the state-level record from individual counties.
@@ -1066,18 +1074,18 @@ server <- function(input, output, session) {
       updated$county_results[[state_key()]] <- list()
     }
     updated$county_results[[state_key()]][["NA"]] <- values
-
+    
     # Keep the legacy state_results entry for compatibility with older
     # app data files, and retain the reporting estimate used by the forecast.
     updated$state_results[[state_key()]] <- values
     updated$state_reporting[[state_key()]] <- values$reported
-
+    
     app_data(updated)
     save_app_data()
     showNotification("Manual state results saved.")
   })
-
-
+  
+  
   # ----------------------------------------------------------
   # COUNTY SELECTOR
   # ----------------------------------------------------------
@@ -1360,7 +1368,7 @@ server <- function(input, output, session) {
   # ----------------------------------------------------------
   
   current_results <- reactive({
-
+    
     # The statewide current result is entered directly by the user.
     # County results are kept separately for the map and model inputs,
     # but are never summed to create the statewide current result.
@@ -1369,11 +1377,11 @@ server <- function(input, output, session) {
     if (is.null(manual_state)) {
       manual_state <- app_data()$state_results[[state_key()]]
     }
-
+    
     if (is.null(manual_state)) {
       return(NULL)
     }
-
+    
     list(
       dem = manual_state$dem,
       rep = manual_state$rep,
@@ -1383,7 +1391,7 @@ server <- function(input, output, session) {
       counties = NA_integer_,
       source = "manual"
     )
-
+    
   })
   
   
@@ -1392,27 +1400,24 @@ server <- function(input, output, session) {
   # ----------------------------------------------------------
   
   state_forecast <- reactive({
-
+    
     req(selected_state())
-
-    # ----------------------------------------------------------
-    # PRIOR-ONLY FORECAST
-    # ----------------------------------------------------------
-
+    
+    # The dashboard prior is entered on the final statewide-margin
+    # scale. The Bayesian model, however, places its prior on statewide
+    # swing, so the prior mean is shifted by the previous statewide
+    # presidential margin before updating the posterior.
     prior <- app_data()$priors[[state_key()]]
-
+    
     if (is.null(prior)) {
       prior <- list(
         mean = 0,
         variance = 25
       )
     }
-
-    # The prior is a distribution for the final Republican-minus-
-    # Democratic statewide margin. It is available before any
-    # county results or statewide reporting estimate are entered.
+    
     prior_sd <- sqrt(prior$variance)
-
+    
     prior_forecast <- list(
       mean = prior$mean,
       variance = prior$variance,
@@ -1427,13 +1432,13 @@ server <- function(input, output, session) {
       n_reporting = 0,
       is_prior_only = TRUE
     )
-
+    
     votes <- saved_county_results()
-
+    
     if (is.null(votes) || nrow(votes) == 0) {
       return(prior_forecast)
     }
-
+    
     votes <- votes |>
       mutate(
         county_fips = str_pad(
@@ -1450,69 +1455,74 @@ server <- function(input, output, session) {
         dem + rep <= total
       ) |>
       mutate(
-        M_i = 100 * (rep - dem) / total
+        county_margin = 100 * (rep - dem) / total
       )
-
+    
     if (nrow(votes) == 0) return(prior_forecast)
-
+    
     predictors <- county_2026_predictors |>
       transmute(
         county_fips = str_pad(
           as.character(fips), 5, "left", "0"
         ),
-        P_i = previous_presidential_margin,
-        P_S = previous_statewide_presidential_margin,
-        D_i = previous_cycle_relative_state_shift,
-        w_i = previous_presidential_county_weight
+        previous_presidential_margin,
+        previous_statewide_presidential_margin,
+        previous_cycle_relative_state_shift,
+        previous_presidential_county_weight
       )
-
+    
     forecast_data <- votes |>
       left_join(predictors, by = "county_fips") |>
       filter(
-        is.finite(M_i),
-        is.finite(P_i),
-        is.finite(P_S),
-        is.finite(D_i),
-        is.finite(w_i),
+        is.finite(county_margin),
+        is.finite(previous_presidential_margin),
+        is.finite(previous_statewide_presidential_margin),
+        is.finite(previous_cycle_relative_state_shift),
+        is.finite(previous_presidential_county_weight),
         is.finite(reported),
         reported >= 90,
         reported <= 100,
-        w_i > 0
+        previous_presidential_county_weight > 0
       )
-
+    
     if (nrow(forecast_data) == 0) return(prior_forecast)
-
-    P_S <- unique(forecast_data$P_S)
-
-    if (length(P_S) != 1) return(prior_forecast)
-
-    # Calculate the Bayesian posterior using reported county results.
+    
+    previous_statewide_margin <- unique(
+      forecast_data$previous_statewide_presidential_margin
+    )
+    
+    if (length(previous_statewide_margin) != 1) {
+      return(prior_forecast)
+    }
+    
+    # update_state_posterior() computes county swing internally as
+    # county_margin - previous_presidential_margin, then applies
+    # qlogis((county_swing + 200) / 400). The predictors remain in
+    # percentage points and the function returns a statewide margin.
     forecast <- update_state_posterior(
-      M_i = forecast_data$M_i,
-      P_i = forecast_data$P_i,
-      P_S = P_S,
-      D_i = forecast_data$D_i,
-      w_i = forecast_data$w_i,
+      county_margin = forecast_data$county_margin,
+      previous_presidential_margin =
+        forecast_data$previous_presidential_margin,
+      previous_statewide_presidential_margin =
+        previous_statewide_margin,
+      previous_cycle_relative_state_shift =
+        forecast_data$previous_cycle_relative_state_shift,
+      county_weight =
+        forecast_data$previous_presidential_county_weight,
       weighted = TRUE,
-      parameters = list(
-        alpha = -0.07,
-        beta = 0.95,
-        gamma = 0.88,
-        delta = 0.12,
-        sigma = 4.74
-      ),
+      parameters = model_parameters,
       priors = list(
-        mu_p = prior$mean,
+        mu_p = prior$mean - previous_statewide_margin,
         tau_p = prior_sd
       )
     )
-
+    
     # Apply feasibility constraints only when current vote totals
     # and a statewide reporting estimate are both available.
     current <- current_results()
-
+    
     if (is.null(current)) return(prior_forecast)
-
+    
     state_reported <- app_data()$state_reporting[[state_key()]]
     state_records <- app_data()$county_results[[state_key()]]
     manual_state <- if (!is.null(state_records)) state_records[["NA"]] else NULL
@@ -1522,7 +1532,7 @@ server <- function(input, output, session) {
     if (!is.null(manual_state)) {
       state_reported <- manual_state$reported
     }
-
+    
     if (
       is.null(state_reported) ||
       !is.finite(state_reported) ||
@@ -1531,7 +1541,7 @@ server <- function(input, output, session) {
     ) {
       return(prior_forecast)
     }
-
+    
     constrained_forecast <- truncate_election_posterior(
       posterior_mean = forecast$mean,
       posterior_variance = forecast$variance,
@@ -1540,12 +1550,12 @@ server <- function(input, output, session) {
       current_dem = current$dem,
       current_rep = current$rep
     )
-
+    
     constrained_forecast$n_reporting <- forecast$n_reporting
     constrained_forecast$is_prior_only <- FALSE
-
+    
     constrained_forecast
-
+    
   })
   
   
