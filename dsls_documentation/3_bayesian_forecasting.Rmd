@@ -428,7 +428,7 @@ map_single_county_posteriors(
     tau_p = 25
   ),
   t_distr = TRUE,
-  degrees_freedom = 10
+  degrees_freedom = 9
 )
 ```
 

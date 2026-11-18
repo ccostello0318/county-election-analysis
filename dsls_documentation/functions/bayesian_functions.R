@@ -1775,7 +1775,18 @@ map_single_county_posteriors <- function(
       x = NULL,
       y = NULL
     ) +
-    theme_void()
+    theme_void() +
+    theme(
+      plot.title = element_text(
+        size = 12,
+        margin = margin(b = 6)
+      ),
+      plot.subtitle = element_text(
+        size = 9,
+        margin = margin(b = 8),
+        lineheight = 1.1
+      )
+    )
   
   sd_map <- ggplot(map_data) +
     geom_sf(
@@ -1793,7 +1804,18 @@ map_single_county_posteriors <- function(
       x = NULL,
       y = NULL
     ) +
-    theme_void()
+    theme_void() +
+    theme(
+      plot.title = element_text(
+        size = 12,
+        margin = margin(b = 6)
+      ),
+      plot.subtitle = element_text(
+        size = 9,
+        margin = margin(b = 8),
+        lineheight = 1.1
+      )
+    )
   
   error_map <- ggplot(map_data) +
     geom_sf(
@@ -1811,7 +1833,18 @@ map_single_county_posteriors <- function(
       x = NULL,
       y = NULL
     ) +
-    theme_void()
+    theme_void() +
+    theme(
+      plot.title = element_text(
+        size = 12,
+        margin = margin(b = 6)
+      ),
+      plot.subtitle = element_text(
+        size = 9,
+        margin = margin(b = 8),
+        lineheight = 1.1
+      )
+    )
   
   weight_map <- ggplot(map_data) +
     geom_sf(
@@ -1833,7 +1866,18 @@ map_single_county_posteriors <- function(
       x = NULL,
       y = NULL
     ) +
-    theme_void()
+    theme_void() +
+    theme(
+      plot.title = element_text(
+        size = 12,
+        margin = margin(b = 6)
+      ),
+      plot.subtitle = element_text(
+        size = 9,
+        margin = margin(b = 8),
+        lineheight = 1.1
+      )
+    )
   
   combined_map <- (
     (mean_map | sd_map) /
