@@ -10,7 +10,7 @@ transform_swing <- function(swing) {
     any(!is.finite(swing)) ||
     any(swing <= -200 | swing >= 200)
   ) {
-    stop("County swing must contain finite values strictly between -200 and 200.")
+    stop("Swing must contain finite values strictly between -200 and 200.")
   }
   
   qlogis((swing + 200) / 400)
@@ -21,6 +21,17 @@ transform_county_swing <- function(county_swing) {
   result <- transform_swing(county_swing)
   
   return(result)
+}
+
+inv_transform_swing <- function(transformed_swing) {
+  if (
+    !is.numeric(transformed_swing) ||
+    any(!is.finite(transformed_swing))
+  ) {
+    stop("Transformed swing must contain finite values.")
+  }
+  
+  400 * plogis(transformed_swing) - 200
 }
 
 # Coefficients must be re-estimated using the transformed response.
