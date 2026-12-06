@@ -260,6 +260,7 @@ truncate_posterior_to_bounds <- function(
   )
 }
 
+
 update_state_posterior_t <- function(
     county_margin,
     previous_presidential_margin,
@@ -341,25 +342,47 @@ update_state_posterior_t <- function(
   
   county_scale <- sigma / sqrt(county_weight)
   
+  # Construct a grid for statewide swing.
   if (abs(beta) > 1e-10) {
-    county_implied_swing <- (
+    county_implied_transformed_swing <- (
       county_response - county_intercept
     ) / beta
     
+    transformed_grid_lower <- min(
+      county_implied_transformed_swing
+    ) - 10 * max(county_scale) / abs(beta)
+    
+    transformed_grid_upper <- max(
+      county_implied_transformed_swing
+    ) + 10 * max(county_scale) / abs(beta)
+    
+    county_implied_lower <- inv_transform_swing(
+      transformed_grid_lower
+    )
+    
+    county_implied_upper <- inv_transform_swing(
+      transformed_grid_upper
+    )
+    
     grid_lower <- min(
       mu_p - 10 * tau_p,
-      min(county_implied_swing) -
-        10 * max(county_scale) / abs(beta)
+      county_implied_lower
     )
     
     grid_upper <- max(
       mu_p + 10 * tau_p,
-      max(county_implied_swing) +
-        10 * max(county_scale) / abs(beta)
+      county_implied_upper
     )
   } else {
     grid_lower <- mu_p - 10 * tau_p
     grid_upper <- mu_p + 10 * tau_p
+  }
+  
+  grid_lower <- max(grid_lower, -199.999999)
+  grid_upper <- min(grid_upper, 199.999999)
+  
+  if (grid_lower >= grid_upper) {
+    stop("Unable to construct a valid statewide swing grid.")
   }
   
   swing_grid <- seq(
@@ -368,8 +391,11 @@ update_state_posterior_t <- function(
     length.out = grid_size
   )
   
+  transformed_swing_grid <- transform_swing(swing_grid)
+  
+  # Vectorized likelihood calculation.
   expected_swing <- outer(
-    swing_grid,
+    transformed_swing_grid,
     rep(beta, n)
   )
   
@@ -467,6 +493,7 @@ update_state_posterior_t <- function(
     )
   )
 }
+
 
 truncate_posterior_to_bounds <- function(
     posterior,

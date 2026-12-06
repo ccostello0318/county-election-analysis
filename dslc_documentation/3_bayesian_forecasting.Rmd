@@ -346,7 +346,7 @@ sigma <- median(as.mcmc(student_t_fit)[, "sigma"])
 ```{r}
 map_single_county_posteriors(
   test_data,
-  state_name = "New York",
+  state_name = "Ohio",
   year = 2024,
   office = "US PRESIDENT",
   weighted = TRUE,
@@ -368,7 +368,7 @@ map_single_county_posteriors(
 ```{r}
 simulate_election_forecasts(
   test_data,
-  state_name = "New York",
+  state_name = "Ohio",
   year = 2024,
   office = "US PRESIDENT",
   weighted = TRUE,
@@ -467,15 +467,17 @@ data_2026 <- combine_results(
 student_t_data_jags <- list(
   N = nrow(data_2026),
   county_swing = data_2026$county_swing,
-  logit_county_swing = transform_swing(train_data$county_swing),
+  logit_county_swing = transform_swing(data_2026$county_swing),
   state_swing = (
-    train_data$state_margin -
-    train_data$previous_statewide_presidential_margin
+    data_2026$state_margin -
+    data_2026$previous_statewide_presidential_margin
   ),
   logit_state_swing = transform_swing(
-    train_data$state_margin -
-    train_data$previous_statewide_presidential_margin
+    data_2026$state_margin -
+    data_2026$previous_statewide_presidential_margin
   ),
+  relative_state_shift =
+    data_2026$previous_cycle_relative_state_shift,
   county_weight =
     data_2026$previous_presidential_county_weight
 )
@@ -487,10 +489,10 @@ student_t_fit_2026 <- run.jags(
   data = student_t_data_jags,
   monitor = c("alpha", "beta", "gamma", "sigma"),
   n.chains = 2,
-  adapt = 1000,
-  burnin = 5000,
-  sample = 10000,
-  thin = 2
+  adapt = 100,
+  burnin = 500,
+  sample = 2000,
+  thin = 20
 )
 
 saveRDS(
