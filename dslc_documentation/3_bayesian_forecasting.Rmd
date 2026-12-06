@@ -271,9 +271,9 @@ student_t_swing_model_string <- "
     alpha ~ dnorm(0, 1)
     beta ~ dnorm(0, 1)
     gamma ~ dnorm(0, 1)
-
-    sigma ~ dbeta(0.1, 0.01)
-    tau <- pow(sigma, -2)
+    
+    tau ~ dgamma(0.1, 0.1)
+    sigma = pow(tau, -0.5)
 
     # County-level sampling model
     for (i in 1:N) {
