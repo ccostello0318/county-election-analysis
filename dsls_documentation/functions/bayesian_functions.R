@@ -4,16 +4,16 @@ library(patchwork)
 library(car)
 
 # County/State swing is measured in percentage points.
-transform_swing <- function(county_swing) {
+transform_swing <- function(swing) {
   if (
-    !is.numeric(county_swing) ||
-    any(!is.finite(county_swing)) ||
-    any(county_swing <= -200 | county_swing >= 200)
+    !is.numeric(swing) ||
+    any(!is.finite(swing)) ||
+    any(swing <= -200 | swing >= 200)
   ) {
     stop("County swing must contain finite values strictly between -200 and 200.")
   }
   
-  qlogis((county_swing + 200) / 400)
+  qlogis((swing + 200) / 400)
 }
 
 # This function only exists as a proxy to avoid issues after renaming.
