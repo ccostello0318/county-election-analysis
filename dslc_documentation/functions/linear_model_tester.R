@@ -1,12 +1,19 @@
 library(car)
 
 train_model <- function(formula, data, weights = FALSE) {
+  data |> 
+    mutate(
+      state_swing = state_margin - previous_statewide_presidential_margin,
+      logit_county_swing = transform_swing(county_swing),
+      logit_state_swing = transform_swing(state_swing)
+    )
+  
   if (weights) {
     lmodel <- lm(formula, data = data, weights = previous_presidential_county_weight)
   } else {
     lmodel <- lm(formula, data = data)
   }
-  
+
   
   summary(lmodel)
   
@@ -41,6 +48,21 @@ validate_model <- function(model, transform = "none", response_is_change = FALSE
         "Connecticut",
         "Hawaii"
       ))
+    ) |>
+    mutate(
+      county_swing = margin - previous_presidential_margin,
+      state_swing = state_margin - previous_statewide_presidential_margin
+    ) |>
+    drop_na(
+      county_swing,
+      state_margin,
+      previous_statewide_presidential_margin,
+      previous_cycle_relative_state_shift,
+      previous_presidential_county_weight
+    ) |>
+    mutate(
+      logit_county_swing = transform_swing(county_swing),
+      logit_state_swing = transform_swing(state_swing)
     )
   
   
@@ -101,3 +123,4 @@ validate_model <- function(model, transform = "none", response_is_change = FALSE
     metrics = metrics
   )
 }
+
