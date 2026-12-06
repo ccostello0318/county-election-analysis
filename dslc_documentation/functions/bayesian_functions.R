@@ -2,6 +2,8 @@ library(tidyverse)
 library(urbnmapr)
 library(patchwork)
 library(car)
+library(runjags)
+library(coda)
 
 # County/State swing is measured in percentage points.
 transform_swing <- function(swing) {
