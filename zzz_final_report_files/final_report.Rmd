@@ -1,0 +1,5 @@
+---
+title: "Live Statewide Margin Forecasting of U.S. Election Using County Swings"
+output: html_document
+---
+
