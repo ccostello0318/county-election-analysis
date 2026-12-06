@@ -66,7 +66,13 @@ The previous presidential county margin is used to construct the response, rathe
 We will transform $\Delta M_{i,j}$ such that it has an unrestricted range. Note that the current range of the change in county margin is from -200 to 200. Therefore the following transformation will be used:
 
 $$
-Y_{i,j} = \text{logit}\left(\frac{M_{i,j} + 200}{400}\right)
+Y_{i,j} = \text{logit}\left(\frac{\DeltaM_{i,j} + 200}{400}\right)
+$$
+
+Additionally we will transform state swings as
+
+$$
+X_{j} = \text{logit}\left(\frac{\Delta S_j + 200}{400}\right)
 $$
 
 ## County weights
@@ -88,7 +94,7 @@ These weights represent each county's historical share of the statewide vote. Th
 The weighted regression model is
 
 \[
-Y_{i,j} = \alpha + \beta \Delta S_j + \gamma R_{i,j} + \epsilon_{i,j},
+Y_{i,j} = \alpha + \beta X_j + \gamma R_{i,j} + \epsilon_{i,j},
 \]
 
 where the errors have county-specific variances:
@@ -110,7 +116,7 @@ Y_{i,j}\sim
 with
 
 \[
-\mu_{i,j} = \alpha + \beta \Delta S_j + \gamma R_{i,j}.
+\mu_{i,j} = \alpha + \beta X_j + \gamma R_{i,j}.
 \]
 
 The parameters are:
@@ -128,7 +134,7 @@ The county weight \(w_{i,j}\) determines the observation's relative precision. I
 
 A county with a larger historical vote share therefore receives greater weight in the likelihood.
 
-The statewide swing \(\Delta S_j\) is unknown when forecasting. The historical model estimates the regression parameters from previous elections. The election-night model then treats \(\Delta S_j\) as unknown and updates its distribution as county results become available.
+The statewide swing \(X_j\) is unknown when forecasting. The historical model estimates the regression parameters from previous elections. The election-night model then treats \(X_j\) as unknown and updates its distribution as county results become available.
 
 # Prepare historical and test data
 
@@ -205,7 +211,7 @@ The model is therefore
 \[
 Y_{i,j} \sim
 \operatorname{Normal}\left(
-\alpha + \beta \Delta S_j + \gamma R_{i,j},
+\alpha + \beta X_j + \gamma R_{i,j},
 \frac{\sigma^2}{w_{i,j}}
 \right).
 \]
@@ -232,83 +238,6 @@ and
 
 The historical statewide swing for each observation is calculated as the current statewide margin minus the previous statewide presidential margin.
 
-```{r weighted-model}
-weighted_swing_model_string <- "
-  model {
-    # Priors
-    alpha ~ dnorm(0, 1)
-    beta ~ dnorm(0, 1)
-    gamma ~ dnorm(0, 1)
-
-    sigma ~ dbeta(0.1, 0.01)
-    tau <- pow(sigma, -2)
-
-    # County-level sampling model
-    for (i in 1:N) {
-      logit_county_swing[i] ~ dnorm(
-        mu[i],
-        tau * county_weight[i]
-      )
-
-      mu[i] <- alpha +
-               beta * state_swing[i] +
-               gamma * relative_state_shift[i]
-    }
-  }
-"
-```
-
-```{r weighted-data-setup}
-weighted_data_jags <- list(
-  N = nrow(train_data),
-  county_swing = train_data$county_swing,
-  logit_county_swing = logit((train_data$county_swing + 200) / 400),
-  state_swing = (
-    train_data$state_margin -
-    train_data$previous_statewide_presidential_margin
-  ),
-  relative_state_shift =
-    train_data$previous_cycle_relative_state_shift,
-  county_weight =
-    train_data$previous_presidential_county_weight
-)
-```
-
-```{r fit-weighted-model, eval=FALSE}
-weighted_fit <- run.jags(
-  model = weighted_swing_model_string,
-  data = weighted_data_jags,
-  monitor = c("alpha", "beta", "gamma", "sigma"),
-  n.chains = 2,
-  adapt = 1000,
-  burnin = 5000,
-  sample = 10000,
-  thin = 20
-)
-
-summary(weighted_fit)
-plot(weighted_fit)
-
-saveRDS(
-  weighted_fit,
-  "weighted_county_swing_model_samples.rds"
-)
-```
-
-```{r weighted-posterior-draws, eval=FALSE}
-weighted_draws <- as.mcmc(weighted_fit)
-
-weighted_parameters_median <- apply(
-  as.matrix(weighted_draws),
-  2,
-  median
-)
-
-weighted_parameters_median
-```
-
-Inspect the trace plots, posterior distributions, and autocorrelation diagnostics before using the fitted model. In particular, check that the chains mix adequately and that the posterior distributions are not dominated by poor convergence.
-
 # Student-t errors
 
 A Normal likelihood can be sensitive to unusually large county-level swings. A Student-t likelihood provides heavier tails and can reduce the influence of outlying observations.
@@ -324,7 +253,7 @@ Y_{i,j}\sim t_{\nu}\left(
 where \(\nu\) is the degrees of freedom and
 
 \[
-\mu_{i,j}=\alpha + \gamma \Delta S_j+\gamma R_{i,j}.
+\mu_{i,j}=\alpha + \gamma X_j +\gamma R_{i,j}.
 \]
 
 The degrees of freedom determine the heaviness of the tails. Smaller values allow for more extreme observations, while larger values approach the Normal distribution.
@@ -355,7 +284,7 @@ student_t_swing_model_string <- "
       )
 
       mu[i] <- alpha +
-               beta * state_swing[i] +
+               beta * logit_state_swing[i] +
                gamma * relative_state_shift[i]
     }
   }
@@ -366,8 +295,12 @@ student_t_swing_model_string <- "
 student_t_data_jags <- list(
   N = nrow(train_data),
   county_swing = train_data$county_swing,
-  logit_county_swing = logit((train_data$county_swing + 200) / 400),
+  logit_county_swing = transform_swing(train_data$county_swing),
   state_swing = (
+    train_data$state_margin -
+    train_data$previous_statewide_presidential_margin
+  ),
+  logit_state_swing = transform_swing(
     train_data$state_margin -
     train_data$previous_statewide_presidential_margin
   ),
@@ -384,10 +317,10 @@ student_t_fit <- run.jags(
   data = student_t_data_jags,
   monitor = c("alpha", "beta", "gamma", "sigma"),
   n.chains = 2,
-  adapt = 1000,
-  burnin = 5000,
-  sample = 10000,
-  thin = 20
+  adapt = 100,
+  burnin = 500,
+  sample = 1000,
+  thin = 10
 )
 
 summary(student_t_fit)
@@ -516,7 +449,6 @@ data_2026 <- combine_results(
   filter(
     !(state_name %in% c(
       "Alaska",
-      "Connecticut",
       "District of Columbia",
       "Hawaii"
     ))
@@ -535,13 +467,15 @@ data_2026 <- combine_results(
 student_t_data_jags <- list(
   N = nrow(data_2026),
   county_swing = data_2026$county_swing,
-  logit_county_swing = logit((train_data$county_swing + 200) / 400),
+  logit_county_swing = transform_swing(train_data$county_swing),
   state_swing = (
-    data_2026$state_margin -
-    data_2026$previous_statewide_presidential_margin
+    train_data$state_margin -
+    train_data$previous_statewide_presidential_margin
   ),
-  relative_state_shift =
-    data_2026$previous_cycle_relative_state_shift,
+  logit_state_swing = transform_swing(
+    train_data$state_margin -
+    train_data$previous_statewide_presidential_margin
+  ),
   county_weight =
     data_2026$previous_presidential_county_weight
 )
