@@ -3,8 +3,8 @@ library(urbnmapr)
 library(patchwork)
 library(car)
 
-# County swing is measured in percentage points.
-transform_county_swing <- function(county_swing) {
+# County/State swing is measured in percentage points.
+transform_swing <- function(county_swing) {
   if (
     !is.numeric(county_swing) ||
     any(!is.finite(county_swing)) ||
@@ -14,6 +14,13 @@ transform_county_swing <- function(county_swing) {
   }
   
   qlogis((county_swing + 200) / 400)
+}
+
+# This function only exists as a proxy to avoid issues after renaming.
+transform_county_swing <- function(county_swing) {
+  result <- transform_swing(county_swing)
+  
+  return(result)
 }
 
 # Coefficients must be re-estimated using the transformed response.
