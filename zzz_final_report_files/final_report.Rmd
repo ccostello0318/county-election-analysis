@@ -1,6 +1,6 @@
 ---
 title: "Live Statewide Election Margin Forecasting Using County Swings"
-author: ""
+author: "Christopher Costello"
 output:
   pdf_document: default
   html_document: default
@@ -15,6 +15,8 @@ Election analysts can still pull meaning out of these results by viewing *where 
 This methodology has been utilized by the New York Times with their live forecast model named *The Needle*. The New York Times "Needle" is a model which analyzes demographic/geographic trends within the preliminary results in order to predict the estimated remaining vote for each candidate within counties^[Information sourced from https://www.nytimes.com/live/2026/us/times-election-results-explained?eafs_enabled=false#how-does-the-needle-work]. The goal of this project is to build a similar live forecasting model by directly modeling the statewide margin.
 
 For this project, we will only seek to predict the statewide margin for U.S. Presidential, U.S. Senate, and Governor elections. These are elections which are held at the national/statewide level. U.S. House of Represenative elections will not be included since many U.S. House elections have boundaries which split across county lines. A further analysis of U.S. House elections would require a model that uses precinct swings, and will not be a focus of this project. This project is focusing on the viability of using county data in order to forecast the overall statewide margin.
+
+\newpage
 
 # Methods
 
