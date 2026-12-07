@@ -8,13 +8,13 @@ output:
 
 # Introduction
 
-People have an interest in knowing the outcome of an election. However, in the United States the final results are not reported all at once. Each state, county, and precinct reports their vote tallies differently, and this hurts the interpretability of the preliminary vote total. The process by which votes are reported is not a random sample, meaning the preliminary results are an unreliable estimate for the final result.
+People have an interest in knowing the outcome of an election. However, in the United States the final results are not reported all at once. Each state, county, and precinct reports their vote tallies at different times. This process hurts the interpretability of the preliminary vote total. The process by which votes are reported is not a random sample, meaning the preliminary results are an unreliable estimate for the final result.
 
-Election analysts can still pull meaning out of these results by viewing *where the votes have been counted, and how these places have shifted electorally*. For instance, imagine an instance where the Democratic candidate is in the lead in the statewide preliminary vote. However, if mostly Democratic leaning precincts have reported their votes, then you can still gain information by seeing how those precincts have swung electorally.
+Election analysts can still pull meaning out of these results by viewing *where the votes have been counted, and how these places have changed electorally*. For instance, imagine an instance where the Democratic candidate is leading in the preliminary statewide vote. However, if mostly Democratic leaning precincts have reported their votes, the preliminary statewide vote is likely biased towards the Democratic candidate. However, you can still gain information by analyzing how those precincts have swung electorally.
 
-This methodology has been utilized by the New York Times with their live forecast model named *The Needle*. The New York Times "Needle" is a model which analyzes demographic/geographic trends within the preliminary results in order to predict the estimated remaining vote for each candidate within counties^[Information sourced from https://www.nytimes.com/live/2026/us/times-election-results-explained?eafs_enabled=false#how-does-the-needle-work]. The goal of this project is to build a similar live forecasting model by directly modeling the statewide margin.
+This methodology has been utilized by the New York Times with their live forecast model named *The Needle*. The New York Times "Needle" is a model which analyzes demographic and geographic trends within the preliminary results in order to predict the estimated remaining vote for each candidate within counties^[Information sourced from https://www.nytimes.com/live/2026/us/times-election-results-explained?eafs_enabled=false#how-does-the-needle-work]. The goal of this project is to build a similar live forecasting model by directly modeling the statewide margin.
 
-For this project, we will only seek to predict the statewide margin for U.S. Presidential, U.S. Senate, and Governor elections. These are elections which are held at the national/statewide level. U.S. House of Represenative elections will not be included since many U.S. House elections have boundaries which split across county lines. A further analysis of U.S. House elections would require a model that uses precinct swings, and will not be a focus of this project. This project is focusing on the viability of using county data in order to forecast the overall statewide margin.
+For this project, we will only seek to predict the statewide margin for U.S. Presidential, U.S. Senate, and Governor elections. These elections are held at the national/statewide level. U.S. House of Representatives elections will not be included since many U.S. House elections have boundaries which split across county lines. A further analysis of U.S. House elections would require a model that uses precinct swings, and will not be a focus of this project. This project is focusing on the viability of using county data in order to forecast the overall statewide margin.
 
 \newpage
 
@@ -22,23 +22,23 @@ For this project, we will only seek to predict the statewide margin for U.S. Pre
 
 ## Roadmap
 
-The guiding philosophy of this project is that an analysis of county swings can inform what the state's overall swing will look like. We want a Bayesian framework where we have an initial expectation of what the statewide margin will look like, include information from county swings, and then get a new overall forecast. However, to do this we need to assess the "likelihood" of any given county swing given a statewide margin. To do this, we need to build a model that can predict a county's margin based on statewide margin (among other factors.)
+The guiding philosophy of this project is that an analysis of county swings can inform what the state's overall swing will look like. We want a Bayesian framework where we have an initial expectation of what the statewide margin will look like, include information from county swings, and then build a new overall forecast. To do this we need to determine the "likelihood" of any given county swing given a statewide margin. We need to build a model that can predict a county's swing given a statewide swing (among other factors.)
 
 ## Data Acquisition
 
-Election data has been sourced from the Harvard dataverse database. Elections from 2020, 2022, and 2024 were used in training and validating the models used. There were some errors within some of the election data, so manual fixes were sourced from official sources (i.e. from the website of the state's election board) and documented in `wrangling_functions.R`. County-level demographic data such as population, age, race, origin, and sex were sourced from the 2020 U.S. Census, and other county-level data such as education level and median household income were sourced from a 2023 survey by the Department of Agriculture.
+Election data was sourced from the Harvard dataverse database. Elections from 2020, 2022, and 2024 were used in training (2020 and 2022) and validating (2024) the models used. There were errors within some of the election data, so manual fixes were sourced from official sources (i.e. from the website of the state's election board) and documented in `wrangling_functions.R`. County-level demographic data such as population, age, race, origin, and sex were sourced from the 2020 U.S. Census, and other county-level data such as education level and median household income were sourced from a 2023 survey by the Department of Agriculture.
 
 ## Definitions
 
-**Margin** is defined as the difference between the proportion of Republican and Democratic votes. This means Margin has a range of between -100 to 10 percentage points. **Swing** is defined as the change in margin from the previous Presidential election to the election of interest. Swing has a range of between -200 and 200 percentage points.
+**Margin** is defined as the difference between the proportion of Republican and Democratic votes. This means Margin has a range of between -100 to 100 percentage points. **Swing** is defined as the change in margin from the previous Presidential election to the election of interest. Swing has a range of between -200 and 200 percentage points.
 
-$M_{i,j}$ is margin of county $i$ within state $j$ of the election of interest. $P_{i,j}$ is the margin of county $i$ within state $j$ of the previous Presidential election before the election of interest. $\Delta M_{i,j}$ is the swing of a county $i$ of state $j$'s margin in the election of interest. $S_j$ is the margin of state $j$ within the election of interest. $P_{S,j}$ is the margin of state $j$ in the previous Presidential election before the election of interest. $\Delta S_j$ is the swing of state $j$'s margin in the election of interest.
+$M_{i,j}$ is margin of county $i$ within state $j$ of the election of interest. $P_{i,j}$ is the margin of county $i$ within state $j$ of the previous Presidential election before the election of interest. $\Delta M_{i,j}$ is the swing of a county $i$ of state $j$'s margin from the previous Presidential elecion to the election of interest. $S_j$ is the margin of state $j$ within the election of interest. $P_{S,j}$ is the margin of state $j$ in the previous Presidential election before the election of interest. $\Delta S_j$ is the swing of state $j$'s margin from the previous Presidential election to the election of interest.
 
-$R_{i,j}$ is the swing of county $i$ in state $j$ from the previous Presidential election subtracted by the swing of state $j$ from the previous Presidential election. This captures the recent electoral changes within a county relative to the trends within the state as a whole.
+$R_{i,j}$ is the swing that county $i$ in state $j$ experienced from before the previous to the previous Presidential election subtracted by the swing of state $j$ during the same period. This captures the recent electoral changes within a county relative to the trends within the state as a whole. We will refer to this as a county's trend relative to the state.
 
 ## Logit Transformation
 
-We will be doing a logit transformation of both county swing $\Delta M_{i,j}$ and state swing $\Delta S_j$. The models we will be using work best with a response which is unrestricted. For this, we will do the following transformations:
+We will be using a logit transformation of both county swing $\Delta M_{i,j}$ and state swing $\Delta S_j$. The models we will be using work best with a response which is unrestricted. For this, we will do the following transformations:
 
 $$
 Y_{i,j} = \text{logit}\left(\frac{M_{i,j} + 200}{400}\right)
@@ -48,7 +48,7 @@ $$
 X_{i,j} = \text{logit}\left(\frac{S_j + 200}{400}\right)
 $$
 
-For now on, $Y_{i,j}$ will be refered to as the transformed county swing, and $X_j$ will be refered to as the transformed state swing.
+For now on, $Y_{i,j}$ will be referred to as the transformed county swing, and $X_j$ will be referred to as the transformed state swing.
 
 \newpage
 
@@ -135,13 +135,14 @@ train_data |>
 lm1 <- lm(logit_county_swing ~ logit_state_swing, data = train_data)
 lm2 <- lm(logit_county_swing ~ logit_state_swing + previous_cycle_relative_state_shift, data = train_data)
 ```
-We also consider using a county's relative swing from the previous presidential election in our model. With all of these predictors, we utilize the following model.
+
+We also consider using a county's trend relative to the state in our model. With all of these predictors, we utilize the following model.
 
 $$
 Y_{i,j} = \alpha + \beta X_j + \gamma R_{i,j} + \epsilon_{i,j}
 $$
 
-This model on the training set achieves an adjusted $R^2$ of 0.7158, and only has a mean square error of 4.24 percentage points. However, a major issue with this model lies in the distribution of the residuals. When viewing both the residuals within our training set and the errors from our validation set, there is clear evidence that there is a heavy tailed distribution. To account for this, we will say that the residuals/errors have a t-distribution with 9 degrees of freedom.
+This model achieves an adjusted $R^2$ of 0.7158 on the training set, and only has a root mean square error of 4.24 percentage points. However, a major issue with this model lies in the distribution of the residuals. When viewing both the residuals within our training set and the errors from our validation set, there is clear evidence of a heavy tailed distribution. To account for this, we will say that the residuals/errors have a t-distribution with 9 degrees of freedom.
 
 ```{r, echo = FALSE, message = FALSE, warning = FALSE, out.width = "50%", fig.align="center"}
 val <- validate_model(lm2, response_is_change = TRUE, logit = TRUE)
@@ -207,7 +208,7 @@ par(mfrow = c(1, 1))
 
 ## Bayesian Forecasting of State Swings
 
-The model we developed for county swings can now be used to assess the "likelihood" of different statewide swings given county margin information. However, there are a few things we should consider before building the final Bayesian model.
+The model we developed for county swings can now be used to determine the likelihood of different statewide swings given county swing information. Ideally, we would only need the close-to-full (>90\% total votes counted) result from a few counties to make a forecast for statewide margin. However, there are a few things we should consider before building the final Bayesian model.
 
 ### 1. Parameters for County Swing Model
 
@@ -226,7 +227,7 @@ $$
 
 ### 2. County Importance
 
-We do not want a county having a disproportionate affect on the model's prediction. Therefore we will also incorporate a county's "importance" relative to the state as a whole. We will assign each county a weight $w_{i,j}$ which represents the proportion of votes that county $i$ contributed towards state $j$'s vote total. This means that counties which have more voters will have a higher weight compared to counties which have fewer voters.
+We do not want a county having a disproportionate affect on the model's prediction. Therefore we will also incorporate a county's "importance" relative to the state as a whole. We will assign each county a weight $w_{i,j}$ which represents the proportion of votes that county $i$ contributed towards state $j$'s vote total in the previous Presidential election. This means that counties which have more voters will have a higher weight compared to counties which have fewer voters.
 
 We will change our county swing model by dividing the variance by the weight. This means that counties with a larger weight will have a smaller variance than those with a smaller weight. In effect, counties with larger weight will have stronger influence over the statewide forecast via the likelihood model.
 
@@ -261,19 +262,19 @@ $$
 Y_{i,j} \sim \text{t}_9 \left(\alpha + \beta X_j + \gamma R_{i,j}, \hspace{0.05in} \frac{\sigma^2}{w_{i,j}}\right)
 $$
 
-The posterior distribution has no closed form solution. We can calculate the posterior using a grid approximation wherein we construct a grid of possible statewide swings, then sum together the log likelihoods of each county swing with the log of the prior probabilities of each statewide swing. Then we can take the exponential and normalize the grid to get an approximation of the posterior density.
+The posterior distribution has no closed form solution. We can calculate the posterior using a grid approximation wherein we construct a grid of possible statewide swings, then sum together the log likelihoods of each county swing with the log of the prior probabilities of each statewide swing. Then we can exponentiate and normalize the grid to get an approximation of the posterior density.
 
 ## Ensuring Convergence
 
 While we will assess this model's ability to converge toward the true result without intervention, we can also guarantee convergence by incorporating additional information available during election night. This information includes the countywide and statewide vote totals for each candidate, as well as estimates of the number of votes remaining to be counted. Using these quantities, we can mathematically determine the range of possible electoral margins given the votes counted so far and the remaining uncounted votes.
 
-Say some $T_\% \in [0,1]$ of the total vote has been counted and a candidate currently has a margin of $M_{\text{counted}}$. Then the remaining $(1 - T_\%)$ of the vote has an unobserved margin of $M_{\text{uncounted}}$ for that candidate. The worst case scenario is that the candidate wins none of the remaining vote $(M_{\text{uncounted}})=-100\%$ and the best case is that the candidate wins all of the remaining vote $(M_{\text{uncounted}})=100\%$. This means that the range of possible final margins can be found to be:
+Say some $T_\% \in [0,1]$ of the total vote has been counted and a candidate currently has a margin of $M_{\text{counted}}$. Then the remaining $(1 - T_\%)$ of the vote has an unobserved margin of $M_{\text{uncounted}}$ for that candidate. The worst case scenario is that the candidate wins none of the remaining vote $(M_{\text{uncounted}})=-100\%$ and the best case is that the candidate wins all of the remaining vote $(M_{\text{uncounted}})=100\%$. This means that the range of possible final margins can be bounded by the following weighted averages:
 
 $$
 M_{\text{final}} \in \left[M_{counted} \times T_\% - 100\times(1-T_\%), M_{counted} \times T_\% + 100\times(1-T_\%) \right]
 $$
 
-This fact can be used to truncate the final posterior probability to lie within the range of possible final margins. This guarantees convergence as more of the vote is counted. This aspect of the model will not used within the results unless explicitly mentioned. 
+This can be used to truncate the final posterior probability to lie within the range of possible final margins. This guarantees convergence as more of the vote is counted. This aspect of the model will not used within the results unless explicitly mentioned. 
 
 \newpage
 
@@ -294,9 +295,9 @@ Unfortunately, the timing in which the votes are tallied is not readily availabl
 
 ## 1. Single County Reporting Accuracy
 
-This metric assesses how accurately a statewide forecast can be estimated using information from an individual county. We do not expect a single county to perfectly represent its entire state, but we want to identify states that consistently produce particularly large forecasting errors for individual counties.
+This metric assesses how accurate a statewide forecast can be using information from an individual county and a weakly informative prior. We do not expect a single county to perfectly represent its entire state, but we want to identify states which consistently produce particularly large forecasting errors for individual counties.
 
-For each state and election, we calculate the mean absolute error (MAE) across all individual counties. This gives us a measure of how much error we can expect when using a single county to estimate the statewide electoral margin. We then examine the distribution of these state-election MAEs to identify unusually large errors.
+For each state and election, we calculate the mean absolute error across all individual counties. This gives us a measure of how much error we can expect when using a single county to estimate the statewide electoral margin. We then examine the distribution of these state-election mean absolute errors to identify unusually large errors.
 
 
 ```{r single-county, include = FALSE, echo = FALSE, message = FALSE, warning = FALSE}
@@ -351,13 +352,13 @@ results |>
   theme_minimal()
 ```
 
-We find that the 2024 Governor's election in Vermont has the highest median absolute error at about 12.5 percentage points. However, it appears that for most of these elections, the median absolute error is below 5.5 percentage points.
+We find that the 2024 Governor's election in Vermont has the highest median absolute error at about 12.5 percentage points. However, it appears that for most of these elections, the median absolute error is below 5.5 percentage points. This suggests that the average county for most states will inform a forecast will only have an error of at most 5.5 percentage points. While not a high enough accuracy for competitive elections, this is a high enough accuracy when forecasting the final binary outcome of an noncompetitive election.
 
 \newpage
 
 ## 2. All Counties Reporting Accuracy
 
-This metric is assessing the model's ability to converge towards the true result as all votes are reported. For each election, we will calculate what the final forecast would be if we use information from each county. Then we can compare this forecast to the true final result, and determine whether or not the forecast converges towards the final result.
+This metric is assessing the model's ability to converge towards the true result once all votes have been reported. For each election, we will calculate what the final forecast would be if we use information from each county. Then we can compare this forecast to the true final result, and determine whether or not the forecast converges towards the final result.
 
 ```{r all-county, include = FALSE, echo = FALSE, message = FALSE, warning = FALSE}
 combined_results <- evaluate_combined_election_posteriors(
@@ -435,7 +436,7 @@ combined_results |>
   theme_minimal()
 ```
 
-The 2024 Governor's election in Vermont still has the highest forecast error under this metric. However, only 3 of the 87 different elections investigated in 2024 had an absolute forecast error larger than two. Additionally, while the forecast errors are left skewed due to the errors, the median forecast error is close to zero. Overall, this metric provides evidence that this forecast model converges towards the true result.
+The 2024 Governor's election in Vermont still has the highest forecast error under this metric. However, only 3 of the 87 different elections investigated in 2024 had an absolute forecast error larger than two percentage points. Additionally, while the forecast errors are left skewed due to the errors, the median forecast error is close to zero. Overall, this metric provides evidence that this forecast model converges towards the true result.
 
 \newpage
 
