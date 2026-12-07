@@ -7,8 +7,8 @@ library(urbnmapr)
 library(stringr)
 library(htmltools)
 
-source("../dsls_documentation/functions/wrangling_functions.R")
-source("../dsls_documentation/functions/bayesian_functions.R")
+source("../dslc_documentation/functions/wrangling_functions.R")
+source("../dslc_documentation/functions/bayesian_functions.R")
 source("election_dashboard_functions.R")
 
 county_2026_predictors <- prepare_county_2026_predictors(
@@ -1499,7 +1499,7 @@ server <- function(input, output, session) {
     # county_margin - previous_presidential_margin, then applies
     # qlogis((county_swing + 200) / 400). The predictors remain in
     # percentage points and the function returns a statewide margin.
-    forecast <- update_state_posterior(
+    forecast <- update_state_posterior_t(
       county_margin = forecast_data$county_margin,
       previous_presidential_margin =
         forecast_data$previous_presidential_margin,
