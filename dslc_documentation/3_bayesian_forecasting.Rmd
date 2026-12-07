@@ -492,7 +492,7 @@ student_t_fit_2026 <- run.jags(
   adapt = 100,
   burnin = 500,
   sample = 2000,
-  thin = 20
+  thin = 1000
 )
 
 saveRDS(
