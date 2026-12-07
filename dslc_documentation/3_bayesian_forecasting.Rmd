@@ -346,7 +346,7 @@ sigma <- median(as.mcmc(student_t_fit)[, "sigma"])
 ```{r}
 map_single_county_posteriors(
   test_data,
-  state_name = "Ohio",
+  state_name = "New York",
   year = 2024,
   office = "US PRESIDENT",
   weighted = TRUE,
